@@ -71,7 +71,7 @@ jobs:
       # Only for a crate with #[native_module]; NSH 0.7.0 is the first release with `nsh add`.
       - name: Install NSH
         env:
-          NSH_VERSION: v0.7.1
+          NSH_VERSION: v0.8.0
         run: |
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install NSH
         env:
-          NSH_VERSION: v0.7.1
+          NSH_VERSION: v0.8.0
         run: |
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
