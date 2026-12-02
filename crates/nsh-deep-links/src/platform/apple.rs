@@ -1,5 +1,5 @@
 //! Apple: Universal Links. The system hands one to the app as an `NSUserActivity` of type
-//! `NSUserActivityTypeBrowsingWeb` through `continueUserActivity`. NSH 0.7.1's hosts implement
+//! `NSUserActivityTypeBrowsingWeb` through `continueUserActivity`. NSH 0.8.0's hosts implement
 //! that method for Handoff and web links alike (`nsh-platform-ios/src/app.rs`,
 //! `nsh-platform-macos/src/app.rs`) and pass a web link on to core. This module still puts itself
 //! in front of the host's delegate method at runtime, on the main queue: the scene delegate on
@@ -263,7 +263,7 @@ mod tests {
 
     static HOST_CALLED: AtomicBool = AtomicBool::new(false);
 
-    /// A host's own `continueUserActivity`, as NSH 0.7.1's macOS host has one.
+    /// A host's own `continueUserActivity`, as NSH 0.8.0's macOS host has one.
     extern "C-unwind" fn host_method(
         _this: &AnyObject,
         _cmd: Sel,
