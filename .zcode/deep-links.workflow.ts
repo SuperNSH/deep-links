@@ -1,21 +1,3 @@
-// Workflow: NSH deep links — Universal Links (iOS/macOS), App Links (Android),
-// association-file tooling, validated route table, wrapping NSH core's UrlScheme.
-//
-// Parsed from the brief:
-//   - Audit phase: EXPLICIT, 3 rounds per area, stop early on a clean round,
-//     cap 3, report honestly if an area never converges.
-//   - Unit tests: a deliverable AREA (both languages), not a locally executed
-//     check phase — AGENTS.md: GitHub Actions compiles and tests everything.
-//   - Native/device testing, vision, browser checks, smoke: NOT requested — absent.
-//   - Gates (cargo fmt/clippy/test, TS typecheck+tests) are wired into
-//     .github/workflows/ci.yml; only their truly static subset (cargo fmt
-//     --check, nsh check) runs once at the join. Nothing compiles locally.
-//
-// Model policy: the user explicitly asked for GLM-5.3 (max tier) on EVERY area,
-// so every agent below is pinned MODELS.pro. No vision phases exist, so flash
-// is never used; it stays in the table only to keep the canonical shape.
-// Pins are written once and never touched.
-
 const MODELS = {
   pro: model("account:zai-individual-coding-plan/GLM-5.3$high"),
   flash: model("account:zai-individual-coding-plan/GLM-5.3-Flash$high"),
@@ -25,9 +7,6 @@ const PROJECT = "/Users/hmziq/fo/nsh-deep-links";
 const KIT = "/Users/hmziq/ZCodeProject/ai/harness/zcode/agents";
 const AUDIT_ROUNDS = 3;
 
-// Canonical specialist resolver (references/specialist-personas.md):
-// project .zcode/agents first, then the kit; whole body verbatim, frontmatter
-// stripped, one adapter line above it; a miss rejects catchably and we fall through.
 async function specialist(name: string, fallback: string): Promise<{ persona: string; source: string }> {
   const adapter =
     "You are the " + name + " specialist for one area of a parallel workflow. " +
@@ -37,7 +16,7 @@ async function specialist(name: string, fallback: string): Promise<{ persona: st
     try {
       const raw = await files.read(p);
       return { persona: adapter + raw.replace(/^---\n[\s\S]*?\n---\n/, "").trim(), source: p };
-    } catch { /* try next source */ }
+    } catch { }
   }
   return { persona: fallback, source: "fallback" };
 }
@@ -52,10 +31,6 @@ function deferred() {
   return { promise, resolve: () => resolve(), reject: (e: unknown) => reject(e) };
 }
 
-// Cross-area ordering (per-area chains stay independent; these only gate an
-// area's START so a mirror has its source of truth to copy from):
-//   bridges + ts-package start once rust-core's implement landed;
-//   test suite starts once spec + rust-core + all three bridges + ts landed.
 const arrival: Record<string, ReturnType<deferred>> = {};
 function arrive(key: string) {
   if (!arrival[key]) arrival[key] = deferred();
