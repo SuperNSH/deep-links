@@ -1,8 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { DeepLinks, DeepLinksError, RouteTable, memoryBackend } from "./src";
 
-/** The demo runs on a memory backend, so the entry never waits on a platform: the press plays
- * the system and delivers one link, which the waiting `next` resolves with. */
 const backend = memoryBackend();
 const links = new DeepLinks(
   backend,

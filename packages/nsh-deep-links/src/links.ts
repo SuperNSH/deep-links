@@ -4,18 +4,11 @@ import { DeepLinksError, asDeepLinksError, deepLinksError } from "./errors";
 import type { RouteMatch, RouteTable } from "./routes";
 import { rustBackend } from "./rust";
 
-/**
- * How a link reached the app: a Universal Link (Apple), an App Link (Android), a custom scheme the
- * app claims, or the web page's own address. Never downgraded to make a link match.
- */
 export type LinkKind = "universal" | "app" | "custom" | "web";
 
-/** One link the system handed the app: checked, classified and routed. */
 export interface Link {
-  /** The URL as it came in, fragment included. */
   url: string;
   kind: LinkKind;
-  /** The screen it routes to. */
   route: RouteMatch;
 }
 
@@ -28,10 +21,6 @@ interface Shared {
   held: Link | null;
 }
 
-/**
- * Deep links for one app, after `app_links`: `initial` is the link that started it, `next` the
- * next one to arrive, `stop` ends delivery. One wait runs at a time; every call settles once.
- */
 export class DeepLinks {
   private readonly shared: Shared;
 
@@ -39,20 +28,14 @@ export class DeepLinks {
     this.shared = { backend, routes, busy: false, stopped: false, initial: null, held: null };
   }
 
-  /** Deep links through the Rust crate's platform intake. */
   static platform(routes: RouteTable): DeepLinks {
     return new DeepLinks(rustBackend(), routes);
   }
 
-  /** The route table links route through. */
   routes(): RouteTable {
     return this.shared.routes;
   }
 
-  /**
-   * The link that started the app: read from the platform once, the same answer on every later
-   * call; `null` when no link started it. A launch link that fails the checks is that failure.
-   */
   initial(): Promise<Link | null> {
     if (this.shared.initial === null) {
       this.shared.initial = (async () => {
@@ -68,16 +51,10 @@ export class DeepLinks {
     return this.shared.initial;
   }
 
-  /**
-   * Waits for the next link, then checks, classifies and routes it; a link that fails is the coded
-   * rejection itself. A second call while one waits is `ERR_DEEP_LINKS_BUSY`; `stop` rejects the
-   * wait with `ERR_DEEP_LINKS_CANCELLED`.
-   */
   next(): Promise<Link> {
     return this.wait(null);
   }
 
-  /** `next`, rejecting with `ERR_DEEP_LINKS_TIMEOUT` once `timeoutMs` pass with no link. */
   nextWithin(timeoutMs: number): Promise<Link> {
     if (!(timeoutMs > 0)) {
       return Promise.reject(deepLinksError("ERR_DEEP_LINKS_INVALID_ARGUMENT", "a deadline is longer than zero"));
@@ -121,10 +98,6 @@ export class DeepLinks {
     });
   }
 
-  /**
-   * Ends delivery: the waiting `next` rejects with `ERR_DEEP_LINKS_CANCELLED`, and so does every
-   * later one. Resolves `true` when a wait was cancelled.
-   */
   async stop(): Promise<boolean> {
     const busy = this.shared.busy;
     this.shared.stopped = true;
@@ -132,40 +105,32 @@ export class DeepLinks {
     return busy;
   }
 
-  /** The pending-link slot: one link held while the app cannot route it yet. */
   pending(): PendingLink {
     return new PendingLink(this.shared);
   }
 
-  /** Runs `url` through the checks, classification and routing of a delivered link, now. */
   resolve(url: string): Link {
     return resolveLink(this.shared, url);
   }
 }
 
-/** One held link, held while the app cannot route it (before a login, say) and claimed after. */
 export class PendingLink {
-  /** @internal */
   constructor(private readonly shared: Shared) {}
 
-  /** Holds `link`; a newer link replaces the held one. */
   hold(link: Link): void {
     this.shared.held = link;
   }
 
-  /** Takes the held link: handed out once, and the slot is empty after. */
   claim(): Link | null {
     const held = this.shared.held;
     this.shared.held = null;
     return held;
   }
 
-  /** Empties the slot. */
   clear(): void {
     this.shared.held = null;
   }
 
-  /** The held link, left in the slot. */
   held(): Link | null {
     return this.shared.held;
   }
@@ -188,8 +153,6 @@ function parsed(raw: string): URL | null {
   }
 }
 
-/** The pipeline every link goes through, as in the crate: core's `check_url`, then the host
- * allowlist and the platform's kind for verified links, then the route. */
 function resolveLink(shared: Shared, raw: string): Link {
   const routes = shared.routes;
   let kind: LinkKind;
@@ -212,7 +175,6 @@ function resolveLink(shared: Shared, raw: string): Link {
   return { url: raw, kind, route: routes.matchUrl(raw) };
 }
 
-/** The code for a URL core's `check_url` refused for every scheme the app takes. */
 function refusal(raw: string): DeepLinksError {
   if (utf8Length(raw) > MAX_URL_LEN) return deepLinksError("ERR_DEEP_LINKS_URL_TOO_LARGE");
   if (/[\s\p{Cc}]/u.test(raw)) {

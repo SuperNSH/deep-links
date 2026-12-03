@@ -1,17 +1,3 @@
-//! Apple: Universal Links. The system hands one to the app as an `NSUserActivity` of type
-//! `NSUserActivityTypeBrowsingWeb` through `continueUserActivity`. NSH 0.8.0's hosts implement
-//! that method for Handoff and web links alike (`nsh-platform-ios/src/app.rs`,
-//! `nsh-platform-macos/src/app.rs`) and pass a web link on to core. This module still puts itself
-//! in front of the host's delegate method at runtime, on the main queue: the scene delegate on
-//! iOS, the application delegate on macOS. It takes the link into its inbox, then the host's own
-//! implementation runs as before, after ours. A delegate without the method gets ours alone.
-//! Custom schemes come through NSH core.
-//!
-//! On iOS a Universal Link that cold-starts the app sits in the scene's connection options,
-//! which the host reads before any crate code runs and passes to core: it is not seen here. On
-//! macOS the system calls `continueUserActivity` after launch, so a launch link arrives through
-//! `next`.
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use objc2::{
@@ -31,11 +17,8 @@ use crate::{
 
 use super::core_links;
 
-/// Universal Links the delegate method hands over.
 static VERIFIED: Inbox = Inbox::new();
 static INSTALLED: AtomicBool = AtomicBool::new(false);
-/// The delegate's own implementation of the method, replaced by ours; 0 while it had none.
-/// One delegate class carries it: NSH's hosts have one scene or application delegate.
 static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 
 pub(crate) struct NativeBackend;
@@ -60,8 +43,6 @@ impl Backend for NativeBackend {
     }
 }
 
-/// Teaches the delegate `continueUserActivity`, once; retried on the next call while no delegate
-/// exists yet (an iOS scene connects after launch).
 fn install() {
     if INSTALLED.load(Ordering::Acquire) {
         return;
@@ -73,7 +54,6 @@ fn install() {
     });
 }
 
-/// Hands the activity's web page URL over, when it is a Universal Link. `true` when it was one.
 fn take(activity: *mut AnyObject) -> bool {
     // SAFETY: the system passes a live `NSUserActivity` or nil.
     let Some(activity) = (unsafe { activity.as_ref() }) else {
@@ -92,12 +72,10 @@ fn take(activity: *mut AnyObject) -> bool {
     let Some(text) = text else {
         return false;
     };
-    // A copy of the link the last wait resolved with is the system firing twice: dropped.
     let _ = VERIFIED.deliver(&text);
     true
 }
 
-/// The delegate's replaced implementation, when it had one.
 fn original() -> Option<Imp> {
     match ORIGINAL.load(Ordering::Acquire) {
         0 => None,
@@ -106,9 +84,6 @@ fn original() -> Option<Imp> {
     }
 }
 
-/// Puts `imp` in front of `sel` on the class of `delegate`: a class without the method gets
-/// `imp`, and a class with one gets `imp` in its place, the old implementation kept in
-/// [`ORIGINAL`] for `imp` to call. `true` when the class now answers through `imp`.
 fn chain_method(delegate: &AnyObject, sel: Sel, imp: Imp, types: &std::ffi::CStr) -> bool {
     let class: &AnyClass = delegate.class();
     if let Some(method) = class.instance_method(sel) {
@@ -125,7 +100,6 @@ fn chain_method(delegate: &AnyObject, sel: Sel, imp: Imp, types: &std::ffi::CStr
     unsafe { objc2::ffi::class_addMethod(class, sel, imp, types.as_ptr()).as_bool() }
 }
 
-/// `application:continueUserActivity:restorationHandler:`, with this module's handling first.
 #[cfg(target_os = "macos")]
 unsafe extern "C-unwind" fn macos_continue_user_activity(
     this: *mut AnyObject,
@@ -150,7 +124,6 @@ unsafe extern "C-unwind" fn macos_continue_user_activity(
     objc2::runtime::Bool::new(taken || handled)
 }
 
-/// Puts [`macos_continue_user_activity`] in front of the application delegate's method.
 #[cfg(target_os = "macos")]
 fn chain_macos(delegate: &AnyObject) -> bool {
     use objc2::Encode;
@@ -192,7 +165,6 @@ fn install_on_main() -> bool {
     delegate.is_some_and(|delegate| chain_macos(&delegate))
 }
 
-/// `scene:continueUserActivity:`, with this module's handling first.
 #[cfg(not(target_os = "macos"))]
 unsafe extern "C-unwind" fn scene_continue_user_activity(
     this: *mut AnyObject,
@@ -263,7 +235,6 @@ mod tests {
 
     static HOST_CALLED: AtomicBool = AtomicBool::new(false);
 
-    /// A host's own `continueUserActivity`, as NSH 0.8.0's macOS host has one.
     extern "C-unwind" fn host_method(
         _this: &AnyObject,
         _cmd: Sel,
@@ -283,7 +254,6 @@ mod tests {
         unsafe {
             builder.add_method(
                 sel!(application:continueUserActivity:restorationHandler:),
-                // `_` for one lifetime: the method trait is not implemented for all of them.
                 host_method as extern "C-unwind" fn(_, _, _, _, _) -> _,
             );
         }

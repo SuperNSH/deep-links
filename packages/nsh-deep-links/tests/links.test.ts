@@ -2,9 +2,6 @@ import { expect, test } from "nsh/test";
 import { DeepLinks, MAX_PENDING, MAX_URL_LEN, memoryBackend, unsupportedBackend } from "../src";
 import { code, delivered, routes, setup, thrown } from "./helpers";
 
-// The delivery and pipeline edge cases of docs/goals.md, named as the Rust suite names them. The
-// deadline case runs on the app's manual clock in app.test.tsx.
-
 test("a_cold_start_link_dispatches_exactly_once", async () => {
   const { backend, links } = setup();
   backend.setInitial("myapp://orders/42");
@@ -13,7 +10,6 @@ test("a_cold_start_link_dispatches_exactly_once", async () => {
   expect(first?.route).toEqual({ screen: "Order", params: { id: 42 } });
   expect(await links.initial()).toEqual(first);
   expect(backend.initialReads()).toBe(1);
-  // `next` never hands the launch link out again: it waits for a new one.
   const wait = links.next();
   expect(backend.waiting()).toBe(true);
   expect(backend.deliveries()).toBe(0);
@@ -52,7 +48,6 @@ test("a_duplicate_delivery_while_one_resolves_maps_to_busy", async () => {
   backend.deliver("myapp://chat/jane");
   expect(thrown(() => backend.deliver("myapp://chat/jane"))).toBe("ERR_DEEP_LINKS_BUSY");
   expect((await wait).url).toBe("myapp://chat/jane");
-  // The duplicate was not held for a later wait.
   void links.next();
   expect(backend.waiting()).toBe(true);
   expect(backend.queued()).toEqual([]);
@@ -148,7 +143,6 @@ test("a_verified_web_link_on_an_unsupported_platform_resolves_unsupported", asyn
   expect(thrown(() => links.resolve("https://example.com/orders/42"))).toBe("ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM");
   expect(await code(links.next())).toBe("ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM");
   expect(await links.initial()).toBeNull();
-  // A platform with no verified links of its own answers the same for a delivered one.
   const { backend, links: plain } = setup(null);
   expect(await code(delivered(backend, plain, "https://example.com/orders/42"))).toBe(
     "ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM",
@@ -260,7 +254,6 @@ test("every_call_resolves_exactly_once", async () => {
   links.pending().hold(link);
   expect(links.pending().claim()).toEqual(link);
   expect(links.pending().claim()).toBeNull();
-  // A settled wait ignores later answers: the stop that follows cancels only the new wait.
   let settled = 0;
   const wait = links.next().then(
     () => (settled += 1),

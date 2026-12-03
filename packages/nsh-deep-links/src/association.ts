@@ -1,15 +1,9 @@
 import { DeepLinksError, deepLinksError } from "./errors";
 
-/**
- * The files that make the web vouch for the app, built and checked offline, as the crate's
- * `association` module. Nothing here fetches: validators take the bytes the caller has.
- */
-
 const HANDLE_ALL_URLS = "delegate_permission/common.handle_all_urls";
 const ASSETLINKS_PATH = ".well-known/assetlinks.json";
 const APPLE_PATH = ".well-known/apple-app-site-association";
 
-/** One statement file and the address it is served at. */
 export interface AssociationFile {
   url: string;
   body: string;
@@ -80,7 +74,6 @@ function files(hosts: string[], path: string, body: string): AssociationFile[] {
   return out;
 }
 
-/** The `assetlinks.json` that vouches for `packageName` with its signing certificates' SHA-256s. */
 export function assetlinksJson(packageName: string, fingerprints: string[]): string {
   if (!androidPackageIsValid(packageName)) {
     throw bad(
@@ -101,12 +94,10 @@ export function assetlinksJson(packageName: string, fingerprints: string[]): str
   ]);
 }
 
-/** One `assetlinks.json` per host: each subdomain serves its own for `autoVerify`. */
 export function assetlinksFiles(hosts: string[], packageName: string, fingerprints: string[]): AssociationFile[] {
   return files(hosts, ASSETLINKS_PATH, assetlinksJson(packageName, fingerprints));
 }
 
-/** The `apple-app-site-association` for `appIds` on `components` (none: every path, `/*`). */
 export function appleAppSiteAssociation(appIds: string[], components: string[] = []): string {
   if (appIds.length === 0) throw bad("at least one app ID is needed: TEAMID.bundle.id");
   for (const appId of appIds) {
@@ -124,7 +115,6 @@ export function appleAppSiteAssociation(appIds: string[], components: string[] =
   return pretty({ applinks: { details: [{ appIDs: appIds, components: parsed }] } });
 }
 
-/** One `apple-app-site-association` per host. */
 export function appleAppSiteAssociationFiles(
   hosts: string[],
   appIds: string[],
@@ -133,7 +123,6 @@ export function appleAppSiteAssociationFiles(
   return files(hosts, APPLE_PATH, appleAppSiteAssociation(appIds, components));
 }
 
-/** Checks an `assetlinks.json` for `packageName`; another package alone is `ERR_DEEP_LINKS_ASSOCIATION_INVALID`. */
 export function validateAssetlinks(text: string, packageName: string): void {
   if (!androidPackageIsValid(packageName)) throw bad(`\`${packageName}\` is not an Android package name`);
   const file = parse(text);
@@ -162,7 +151,6 @@ export function validateAssetlinks(text: string, packageName: string): void {
   if (!namesIt) throw invalid(`no statement hands \`${packageName}\` the host's URLs (${HANDLE_ALL_URLS})`);
 }
 
-/** Checks an `apple-app-site-association` for `appId`; another team or bundle alone is invalid. */
 export function validateAppleAppSiteAssociation(text: string, appId: string): void {
   if (!appleAppIdIsValid(appId)) {
     throw bad(`\`${appId}\` is not an app ID: a 10-character team ID, a dot, the bundle ID`);

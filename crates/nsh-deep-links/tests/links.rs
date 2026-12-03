@@ -1,6 +1,3 @@
-//! The delivery and pipeline edge cases of docs/goals.md, one test each, named as goals.md names
-//! them, driven through the public API and `FakeBackend` on tokio's paused (manual) clock.
-
 use std::time::Duration;
 
 use nsh_deep_links::{
@@ -37,8 +34,6 @@ fn verified(kind: LinkKind) -> (FakeBackend, DeepLinks) {
     (fake, links)
 }
 
-/// Fails, instead of hanging, when `future` never resolves: on the paused clock an idle
-/// runtime jumps straight to the bound.
 async fn bounded<F: std::future::Future>(future: F) -> F::Output {
     match tokio::time::timeout(Duration::from_secs(600), future).await {
         Ok(answer) => answer,
@@ -46,7 +41,6 @@ async fn bounded<F: std::future::Future>(future: F) -> F::Output {
     }
 }
 
-/// Lets the other branch of a `join!` start its wait first.
 async fn settle() {
     for _ in 0..4 {
         tokio::task::yield_now().await;
@@ -64,7 +58,6 @@ fn ok<T>(answer: Result<T, DeepLinksError>) -> T {
     answer.unwrap_or_else(|error| panic!("expected a value, got {error}"))
 }
 
-/// The link a delivered URL resolves with, through `next`.
 async fn delivered(
     fake: &FakeBackend,
     links: &DeepLinks,
@@ -90,10 +83,8 @@ async fn a_cold_start_link_dispatches_exactly_once() {
     assert_eq!(first.kind, LinkKind::Custom);
     assert_eq!(first.route.screen, "Order");
     assert_eq!(first.route.params.get("id"), Some(&json!(42)));
-    // Read again, it is the same answer, and the platform was asked once.
     assert_eq!(ok(links.initial().await), Some(first));
     assert_eq!(fake.initial_reads(), 1);
-    // `next` never hands the launch link out again.
     assert_eq!(
         code(links.next_within(Duration::from_secs(5)).await),
         "ERR_DEEP_LINKS_TIMEOUT"
@@ -133,7 +124,6 @@ async fn stop_cancels_a_pending_next_exactly_once() {
     .await;
     assert_eq!(code(answer), "ERR_DEEP_LINKS_CANCELLED");
     assert!(ok(stopped));
-    // The late link never reaches a caller: delivery has ended.
     assert_eq!(
         code(bounded(links.next()).await),
         "ERR_DEEP_LINKS_CANCELLED"
@@ -152,7 +142,6 @@ async fn a_next_waiting_past_its_deadline_resolves_as_timeout() {
         "ERR_DEEP_LINKS_TIMEOUT"
     );
     assert_eq!(started.elapsed(), Duration::from_secs(30));
-    // The gate is free, and a link that comes later is not lost.
     assert!(!fake.waiting());
     ok(fake.deliver("myapp://chat/jane"));
     assert_eq!(ok(bounded(links.next()).await).route.screen, "Chat");
@@ -176,7 +165,6 @@ async fn a_duplicate_delivery_while_one_resolves_maps_to_busy() {
     .await;
     assert_eq!(code(duplicate), "ERR_DEEP_LINKS_BUSY");
     assert_eq!(ok(answer).url, "myapp://chat/jane");
-    // The duplicate was not held for a later wait.
     assert_eq!(
         code(links.next_within(Duration::from_secs(1)).await),
         "ERR_DEEP_LINKS_TIMEOUT"
@@ -226,7 +214,6 @@ async fn a_url_longer_than_max_url_len_is_rejected_as_too_large() {
         code(delivered(&fake, &links, &web).await),
         "ERR_DEEP_LINKS_URL_TOO_LARGE"
     );
-    // Exactly the limit is taken.
     let head = "myapp://chat/";
     let fits = format!("{head}{}", "a".repeat(MAX_URL_LEN - head.len()));
     assert_eq!(
@@ -300,7 +287,6 @@ async fn scheme_and_host_match_case_insensitively() {
     let web = ok(delivered(&fake, &links, "https://Example.COM/chat/JaNe").await);
     assert_eq!(web.kind, LinkKind::Universal);
     assert_eq!(web.route.params.get("author"), Some(&json!("JaNe")));
-    // The path is not: `Chat` is `chat/...`.
     assert_eq!(
         code(delivered(&fake, &links, "myapp://CHAT/jane").await),
         "ERR_DEEP_LINKS_NO_ROUTE"
@@ -315,7 +301,6 @@ async fn a_verified_web_link_is_preferred_over_a_custom_scheme_link() {
         assert_eq!(link.kind, kind);
         assert_eq!(link.route.screen, "Login");
         assert!(link.url.starts_with("https://"));
-        // The custom-scheme form of the same route is a different, lesser kind.
         let custom = ok(delivered(&fake, &links, "myapp://auth/callback?code=1").await);
         assert_eq!(custom.kind, LinkKind::Custom);
     }
@@ -333,7 +318,6 @@ async fn a_verified_web_link_on_an_unsupported_platform_resolves_unsupported() {
         "ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM"
     );
     assert_eq!(ok(links.initial().await), None);
-    // A platform with no verified links of its own answers the same for a delivered one.
     let fake = FakeBackend::new();
     let plain = DeepLinks::new(fake.clone(), routes());
     assert_eq!(
@@ -446,7 +430,6 @@ async fn percent_encoded_segments_decode_before_matching() {
     let links = links(&fake);
     let link = ok(delivered(&fake, &links, "myapp://chat/jane%20doe%2Fx").await);
     assert_eq!(link.route.params.get("author"), Some(&json!("jane doe/x")));
-    // `%c3%a9` and `%C3%A9` are the same text.
     assert_eq!(
         ok(delivered(&fake, &links, "myapp://caf%c3%a9").await)
             .route
@@ -459,7 +442,6 @@ async fn percent_encoded_segments_decode_before_matching() {
             .screen,
         "Cafe"
     );
-    // A typed param decodes before its schema runs.
     let order = ok(delivered(&fake, &links, "myapp://orders/%34%32").await);
     assert_eq!(order.route.params.get("id"), Some(&json!(42)));
     for url in ["myapp://chat/%zz", "myapp://chat/%ff", "myapp://chat/%4"] {
@@ -476,9 +458,7 @@ async fn a_pending_link_survives_a_simulated_login() {
     let fake = FakeBackend::new();
     let links = links(&fake);
     let order = ok(delivered(&fake, &links, "myapp://orders/42").await);
-    // Not logged in: the app holds the link instead of routing it.
     links.pending().hold(order.clone());
-    // The login completes through its own link, which routes while the slot keeps its link.
     let login = ok(delivered(&fake, &links, "myapp://auth/callback?code=xyz").await);
     assert_eq!(login.route.screen, "Login");
     assert_eq!(links.pending().held(), Some(order.clone()));
@@ -492,7 +472,6 @@ async fn claiming_a_pending_link_clears_the_slot() {
     let first = ok(links.resolve("myapp://orders/1"));
     let second = ok(links.resolve("myapp://orders/2"));
     pending.hold(first);
-    // One slot: the newer link replaces the older one, without an error.
     pending.hold(second.clone());
     assert_eq!(pending.claim(), Some(second.clone()));
     assert_eq!(pending.claim(), None);
@@ -528,28 +507,22 @@ async fn every_call_resolves_exactly_once() {
     let fake = FakeBackend::new();
     fake.set_initial(Some("myapp://orders/7"));
     let links = links(&fake);
-    // initial: one platform read, one answer, repeated.
     let launch = ok(links.initial().await);
     assert_eq!(ok(links.initial().await), launch);
     assert_eq!(fake.initial_reads(), 1);
-    // next: a link, then a coded failure; a failure scripted after the link resolved reaches
-    // the next call, never the one that resolved.
     let link = ok(delivered(&fake, &links, "myapp://chat/jane").await);
     assert_eq!(link.route.screen, "Chat");
     fake.fail_platform();
     assert_eq!(code(bounded(links.next()).await), "ERR_DEEP_LINKS_BACKEND");
     assert_eq!(fake.deliveries(), 1);
-    // A wait whose future is dropped frees the gate and cancels once.
     {
         let dropped = links.next();
         let _ = tokio::time::timeout(Duration::from_millis(1), dropped).await;
     }
     assert!(!fake.waiting());
-    // claim: once.
     links.pending().hold(link.clone());
     assert_eq!(links.pending().claim(), Some(link));
     assert_eq!(links.pending().claim(), None);
-    // stop: one cancel of the waiting call; every call after it answers at once.
     let (answer, stopped) = bounded(async {
         tokio::join!(links.next(), async {
             settle().await;

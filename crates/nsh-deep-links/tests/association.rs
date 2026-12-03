@@ -1,6 +1,3 @@
-//! The association-file edge cases of docs/goals.md, named as goals.md names them. The exact JSON
-//! below is asserted by the TypeScript suite too.
-
 use nsh_deep_links::{
     DeepLinksError,
     association::{
@@ -72,13 +69,11 @@ fn an_apple_association_for_the_wrong_team_is_invalid() {
             "{expected}"
         );
     }
-    // The pre-iOS 13 form names the team the same way.
     let legacy = r#"{"applinks": {"apps": [], "details": [{"appID": "9Z8Y7X6W5V.com.supernsh.shop", "paths": ["*"]}]}}"#;
     assert_eq!(
         code(validate_apple_app_site_association(legacy, APP_ID)),
         "ERR_DEEP_LINKS_ASSOCIATION_INVALID"
     );
-    // A malformed shape is invalid too, and a bad expected app ID is the caller's error.
     assert_eq!(
         code(validate_apple_app_site_association("{}", APP_ID)),
         "ERR_DEEP_LINKS_ASSOCIATION_INVALID"
@@ -102,7 +97,6 @@ fn an_assetlinks_statement_for_the_wrong_package_is_invalid() {
         code(validate_assetlinks(&file, "com.supernsh.other")),
         "ERR_DEEP_LINKS_ASSOCIATION_INVALID"
     );
-    // A statement that misplaces the package (outside `target`) does not name it.
     let misplaced = r#"[{"relation": ["delegate_permission/common.handle_all_urls"], "package_name": "com.supernsh.shop", "target": {"namespace": "android_app", "package_name": "com.supernsh.other", "sha256_cert_fingerprints": ["AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"]}}]"#;
     assert_eq!(
         code(validate_assetlinks(misplaced, PACKAGE)),
@@ -143,7 +137,6 @@ fn assetlinks_statements_are_built_per_subdomain() {
             body: APPLE.to_owned(),
         }]
     );
-    // A wildcard is not a host that can serve a file, and a host listed twice is a mistake.
     for hosts in [
         &["*.example.com"][..],
         &["example.com", "EXAMPLE.COM"][..],
@@ -159,13 +152,9 @@ fn assetlinks_statements_are_built_per_subdomain() {
 
 #[test]
 fn association_validation_is_offline_and_never_fetches() {
-    // The validators take the bytes the caller has; there is no URL or client to give them.
-    // The files' hosts are unroutable (`.invalid`, RFC 6761), so any fetch could not succeed,
-    // and the answers below come back the same whatever the network does.
     let files = ok(assetlinks_files(&["shop.invalid"], PACKAGE, &[FINGERPRINT]));
     let checked: fn(&str, &str) -> Result<(), DeepLinksError> = validate_assetlinks;
     assert!(checked(&files[0].body, PACKAGE).is_ok());
-    // A stale or failed CDN answer is just bytes: judged as such, never refreshed or guessed.
     for cached in ["", "<html>Not Found</html>", "{\"error\": \"timeout\"}"] {
         assert_eq!(
             code(validate_assetlinks(cached, PACKAGE)),

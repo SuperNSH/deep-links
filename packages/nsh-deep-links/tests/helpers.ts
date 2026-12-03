@@ -1,6 +1,5 @@
 import { DeepLinks, DeepLinksError, type Link, type LinkKind, type MemoryDeepLinks, RouteTable, memoryBackend } from "../src";
 
-/** The route table every delivery test uses; the Rust suite's fixture, field for field. */
 export function routes(): RouteTable {
   return RouteTable.fromConfig({
     prefixes: ["https://example.com", "myapp://"],
@@ -20,14 +19,12 @@ export function setup(kind: LinkKind | null = null): { backend: MemoryDeepLinks;
   return { backend, links: new DeepLinks(backend, routes()) };
 }
 
-/** The link a delivered URL resolves with, through `next`. */
 export function delivered(backend: MemoryDeepLinks, links: DeepLinks, url: string): Promise<Link> {
   const wait = links.next();
   backend.deliver(url);
   return wait;
 }
 
-/** The code a promise rejects with, or "no error". */
 export async function code(answer: Promise<unknown>): Promise<string> {
   try {
     await answer;
@@ -37,7 +34,6 @@ export async function code(answer: Promise<unknown>): Promise<string> {
   }
 }
 
-/** The code a call throws, or "no error". */
 export function thrown(call: () => unknown): string {
   try {
     call();

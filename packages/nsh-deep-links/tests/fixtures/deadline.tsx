@@ -1,7 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
 import { DeepLinks, DeepLinksError, RouteTable, memoryBackend } from "../../src";
 
-/** A wait with a 30 s deadline, on whatever clock the test gives the app. */
 const backend = memoryBackend();
 const links = new DeepLinks(
   backend,

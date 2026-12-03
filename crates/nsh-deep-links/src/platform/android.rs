@@ -1,16 +1,3 @@
-//! Android: App Links. The system starts the activity with an `ACTION_VIEW` intent whose data is
-//! the verified `https` URL (an `android:autoVerify` intent filter, checked against the host's
-//! `assetlinks.json`). The launch intent is read over JNI for `initial`. Custom schemes come
-//! through NSH core.
-//!
-//! An App Link that reaches a running app goes to the activity's `onNewIntent`, which NSH's
-//! activity hands only to core; core keeps the schemes `nsh.json` claims, and `https` is never
-//! one. So a verified link while the app runs is not seen here: that needs the host to pass
-//! `https` intents on, which a crate cannot add.
-//!
-//! `ndk-context` must hold the activity (NSH's host installs it); a context that is not an
-//! `Activity` has no launch intent, and reads as no link.
-
 use std::sync::OnceLock;
 
 use jni::{
@@ -32,7 +19,6 @@ use super::core_links;
 
 const ACTION_VIEW: &str = "android.intent.action.VIEW";
 
-/// Only carries cancels: no runtime App Link reaches this crate.
 static CANCELS: Inbox = Inbox::new();
 
 pub(crate) struct NativeBackend;
@@ -70,7 +56,6 @@ impl From<jni::errors::Error> for DeepLinksError {
     }
 }
 
-/// The VM and context `ndk-context` holds.
 #[derive(Clone, Copy)]
 struct Ptrs {
     vm: *mut jni::sys::JavaVM,
@@ -78,7 +63,6 @@ struct Ptrs {
 }
 
 // SAFETY: ndk-context keeps the VM and the context's global reference for the whole process;
-// these are read-only pointers to them, valid from any thread.
 unsafe impl Send for Ptrs {}
 unsafe impl Sync for Ptrs {}
 
@@ -86,7 +70,6 @@ static ANDROID: OnceLock<Option<Ptrs>> = OnceLock::new();
 
 fn pointers() -> Option<Ptrs> {
     *ANDROID.get_or_init(|| {
-        // The getter panics while nothing is installed; a silent hook keeps that out of the log.
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         let probe = std::panic::catch_unwind(ndk_context::android_context);
@@ -98,8 +81,6 @@ fn pointers() -> Option<Ptrs> {
     })
 }
 
-/// The launch intent's URL when it is an `ACTION_VIEW` of an `http(s)` URL; `None` for any other
-/// launch, or without an activity.
 async fn launch_app_link() -> Result<Option<String>, DeepLinksError> {
     let Some(ptrs) = pointers() else {
         return Ok(None);
@@ -111,7 +92,6 @@ async fn launch_app_link() -> Result<Option<String>, DeepLinksError> {
 
 fn read_launch_intent(ptrs: Ptrs) -> Result<Option<String>, DeepLinksError> {
     // SAFETY: the VM pointer came from ndk-context, which keeps the VM for the process; the
-    // wrapper only borrows it.
     let vm = unsafe { JavaVM::from_raw(ptrs.vm) };
     vm.attach_current_thread(|env| -> Result<Option<String>, DeepLinksError> {
         // SAFETY: ndk-context holds this global reference for the process; it is only borrowed.
@@ -160,7 +140,6 @@ fn read_launch_intent(ptrs: Ptrs) -> Result<Option<String>, DeepLinksError> {
     })
 }
 
-/// Calls a no-argument method, clearing the Java exception when it throws.
 fn call<'local>(
     env: &mut Env<'local>,
     obj: &JObject<'_>,
@@ -173,7 +152,6 @@ fn call<'local>(
     })
 }
 
-/// A no-argument method answering a `String`; `None` for `null`.
 fn string_of(
     env: &mut Env<'_>,
     obj: &JObject<'_>,

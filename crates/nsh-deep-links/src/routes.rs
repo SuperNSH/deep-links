@@ -1,11 +1,3 @@
-//! The route table: prefixes and patterns that map a link to a screen, ported from React
-//! Navigation's linking config (`getPatternParts`, `getStateFromPath`, `validatePathConfig`).
-//!
-//! Patterns take `:param`, `:param?`, `:param(regex)`, `:param+`, `:param*` and `*`; screens nest
-//! through `screens`, with `alias` patterns and `exact`; `parse` types a param. Unlike React
-//! Navigation, a bad config fails [`RouteTable::from_config`] instead of the first link, scheme and
-//! host match case-insensitively, and the result is one flat [`RouteMatch`], not a nested state.
-
 use std::collections::BTreeMap;
 
 use nsh_core::JsonValue;
@@ -14,22 +6,16 @@ use serde_json::{Map, json};
 
 use crate::error::{DeepLinksError, ErrorKind};
 
-/// What a `parse` entry turns a param into. The config writes the name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ParamType {
-    /// `"string"`: any text, as a JSON string.
     String,
-    /// `"number"`: a finite decimal, as a JSON number.
     Number,
-    /// `"integer"`: a whole decimal, as a JSON number.
     Integer,
-    /// `"boolean"`: `true` or `false`, as a JSON boolean.
     Boolean,
 }
 
 impl ParamType {
-    /// The name the config writes.
     pub fn as_str(self) -> &'static str {
         match self {
             ParamType::String => "string",
@@ -39,7 +25,6 @@ impl ParamType {
         }
     }
 
-    /// The type a name names; `None` for any other.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "string" => Some(ParamType::String),
@@ -50,7 +35,6 @@ impl ParamType {
         }
     }
 
-    /// The JSON value `text` is of this type; `None` when it is not one.
     fn parse(self, text: &str) -> Option<JsonValue> {
         match self {
             ParamType::String => Some(json!(text)),
@@ -63,7 +47,6 @@ impl ParamType {
                 if !is_decimal(text) || text.contains(['.', 'e', 'E']) {
                     return None;
                 }
-                // Whole numbers a JS number holds exactly, so both languages take the same ones.
                 text.parse::<i64>()
                     .ok()
                     .filter(|n| n.unsigned_abs() < 1 << 53)
@@ -78,7 +61,6 @@ impl ParamType {
                     return None;
                 }
                 if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 {
-                    // A whole number below 2^53 is one in both languages: an integer in JSON.
                     Some(json!(number as i64))
                 } else {
                     Some(json!(number))
@@ -88,7 +70,6 @@ impl ParamType {
     }
 }
 
-/// Plain decimal text, as JSON writes a number: no `+`, no hex, no `Infinity`, no spaces.
 fn is_decimal(text: &str) -> bool {
     let body = text.strip_prefix('-').unwrap_or(text);
     let (mantissa, exponent) = match body.find(['e', 'E']) {
@@ -111,10 +92,8 @@ enum Repeat {
     ZeroOrMore,
 }
 
-/// One segment of a pattern.
 #[derive(Debug, Clone)]
 enum Part {
-    /// Literal text, percent-decoded.
     Static(String),
     Param {
         name: String,
@@ -122,12 +101,10 @@ enum Part {
         optional: bool,
         repeat: Option<Repeat>,
     },
-    /// `*`: any number of segments.
     Wildcard,
 }
 
 impl Part {
-    /// React Navigation's specificity ranks; a missing segment (the pattern's end) is 5.
     fn rank(&self) -> u8 {
         match self {
             Part::Static(_) => 0,
@@ -147,14 +124,12 @@ impl Part {
 #[derive(Debug, Clone)]
 struct Route {
     screen: String,
-    /// The full pattern, normalized: segments joined by one `/`.
     pattern: String,
     parts: Vec<Part>,
     parse: BTreeMap<String, ParamType>,
     order: usize,
 }
 
-/// A host label of a prefix: literal text, or `*` for a run of whole labels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Label {
     Any,
@@ -163,26 +138,19 @@ enum Label {
 
 #[derive(Debug, Clone)]
 struct Prefix {
-    /// Lower case. Empty for `*`.
     scheme: String,
     any: bool,
-    /// Host labels; empty when the prefix names no host (`myapp://`).
     labels: Vec<Label>,
-    /// After the host: empty, or `/` and what follows, without a trailing `/`.
     path: String,
     raw: String,
 }
 
-/// The screen a link routes to, and its params: path params first, then the query's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RouteMatch {
-    /// The config key of the matched screen (the leaf, for nested screens).
     pub screen: String,
-    /// Decoded params; typed by the route's `parse`, else strings.
     pub params: BTreeMap<String, JsonValue>,
 }
 
-/// An app's validated linking config: prefixes, and the patterns that map paths to screens.
 #[derive(Debug, Clone, Default)]
 pub struct RouteTable {
     prefixes: Vec<Prefix>,
@@ -198,28 +166,10 @@ fn no_route(detail: &str) -> DeepLinksError {
 }
 
 impl RouteTable {
-    /// A table with no prefixes and no routes: every link is without a route.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Builds the table from a config, as React Navigation's `linking` writes it:
-    ///
-    /// ```json
-    /// {
-    ///   "prefixes": ["https://example.com", "myapp://"],
-    ///   "path": "app",
-    ///   "screens": {
-    ///     "Orders": "orders/:id",
-    ///     "Chat": { "path": "chat/:author/:id(\\d+)", "parse": { "id": "integer" } },
-    ///     "Settings": { "path": "settings", "screens": { "Profile": "profile" } }
-    ///   }
-    /// }
-    /// ```
-    ///
-    /// A bad pattern, an extraneous key, two screens on one pattern or params in the root `path`
-    /// fail with `ERR_DEEP_LINKS_INVALID_ARGUMENT`; a prefix claiming a reserved scheme
-    /// (`mailto:`, `file:`, ...) fails with `ERR_DEEP_LINKS_DISALLOWED_SCHEME`.
     pub fn from_config(value: &JsonValue) -> Result<Self, DeepLinksError> {
         let object = value.as_object().ok_or_else(|| {
             invalid("the config is an object: { \"prefixes\": [...], \"screens\": { ... } }")
@@ -290,13 +240,10 @@ impl RouteTable {
         Ok(Self { prefixes, routes })
     }
 
-    /// The prefixes as configured.
     pub fn prefixes(&self) -> Vec<String> {
         self.prefixes.iter().map(|p| p.raw.clone()).collect()
     }
 
-    /// The custom schemes the prefixes claim, lower case, each once: what NSH core's
-    /// `check_url` takes a link of. `http(s)` prefixes are verified web links, not claims.
     pub fn claimed_schemes(&self) -> Vec<String> {
         let mut schemes: Vec<String> = Vec::new();
         for prefix in &self.prefixes {
@@ -308,8 +255,6 @@ impl RouteTable {
         schemes
     }
 
-    /// Whether an `http(s)` link's authority (`host` or `host:port`) is one an `http(s)` prefix
-    /// of the same scheme names, compared case-insensitively; a `*` label stands for whole labels.
     pub fn allows_host(&self, scheme: &str, authority: &str) -> bool {
         self.prefixes.iter().any(|prefix| {
             !prefix.any
@@ -319,12 +264,6 @@ impl RouteTable {
         })
     }
 
-    /// The route `url` maps to: the first prefix that matches is stripped, then the patterns are
-    /// tried most specific first. The fragment is not part of the match.
-    ///
-    /// `ERR_DEEP_LINKS_NO_ROUTE` when no prefix or pattern matches, or a path segment's
-    /// percent-escape does not decode; `ERR_DEEP_LINKS_INVALID_PARAMETER` when the matching
-    /// pattern's `parse` refuses a param, which never falls through to a looser pattern.
     pub fn match_url(&self, url: &str) -> Result<RouteMatch, DeepLinksError> {
         let without_fragment = url.split_once('#').map_or(url, |(before, _)| before);
         let (head, query) = match without_fragment.split_once('?') {
@@ -339,7 +278,6 @@ impl RouteTable {
         self.match_parts(path, query)
     }
 
-    /// The route a path (`/orders/42?tab=lines`) maps to, without a prefix.
     pub fn match_path(&self, path: &str) -> Result<RouteMatch, DeepLinksError> {
         let without_fragment = path.split_once('#').map_or(path, |(before, _)| before);
         match without_fragment.split_once('?') {
@@ -387,7 +325,6 @@ fn route_has_path_param(route: &Route, name: &str) -> bool {
         .any(|part| matches!(part, Part::Param { name: n, .. } if n == name))
 }
 
-/// A param's value under its route's `parse`; the param's text as a string without one.
 fn typed(route: &Route, name: &str, text: &str) -> Result<JsonValue, DeepLinksError> {
     match route.parse.get(name) {
         None => Ok(json!(text)),
@@ -401,13 +338,11 @@ fn typed(route: &Route, name: &str, text: &str) -> Result<JsonValue, DeepLinksEr
     }
 }
 
-/// Flattens nested `screens` into routes, each child's pattern under its parent's unless `exact`.
 fn collect_screens(
     screens: &Map<String, JsonValue>,
     parent: &str,
     routes: &mut Vec<Route>,
 ) -> Result<(), DeepLinksError> {
-    // Sorted, so equally specific patterns tie-break the same whichever map serde_json uses.
     let mut entries: Vec<_> = screens.iter().collect();
     entries.sort_by(|a, b| a.0.cmp(b.0));
     for (screen, spec) in entries {
@@ -539,9 +474,6 @@ fn parts_pattern(pattern: &str) -> String {
         .join("/")
 }
 
-/// Splits a pattern into parts with `getPatternParts`' rules, refusing what it refuses: a `:`
-/// mid-segment, a `(` without a param, an unclosed `(`, a `?` without a param, combined
-/// modifiers, a nameless or twice-named param, and a regex that does not compile.
 fn parse_pattern(pattern: &str) -> Result<Vec<Part>, DeepLinksError> {
     let bad = |what: &str| invalid(format!("the pattern `{pattern}`: {what}"));
     let chars: Vec<char> = pattern.chars().collect();
@@ -622,8 +554,6 @@ fn parse_pattern(pattern: &str) -> Result<Vec<Part>, DeepLinksError> {
     Ok(parts)
 }
 
-/// The regex between the `(` at `open` and its matching `)`, escapes and classes respected, and
-/// the index after the `)`; `None` when it never closes.
 fn regex_source(chars: &[char], open: usize) -> Option<(String, usize)> {
     let mut depth = 0usize;
     let mut escaped = false;
@@ -651,8 +581,6 @@ fn regex_source(chars: &[char], open: usize) -> Option<(String, usize)> {
     None
 }
 
-/// Whether `parts` match all of `segments`, collecting each param's decoded text. Repeats and
-/// the wildcard take the most segments that still let the rest match.
 fn walk(parts: &[Part], segments: &[String], params: &mut BTreeMap<String, String>) -> bool {
     let Some((part, rest)) = parts.split_first() else {
         return segments.is_empty();
@@ -692,8 +620,6 @@ fn walk(parts: &[Part], segments: &[String], params: &mut BTreeMap<String, Strin
     }
 }
 
-/// The query's pairs, keys and values percent-decoded (raw where they do not decode); a later
-/// key replaces an earlier one.
 fn parse_query(query: &str) -> Vec<(String, String)> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     for pair in query.split('&').filter(|pair| !pair.is_empty()) {
@@ -706,8 +632,6 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
     pairs
 }
 
-/// Percent-decodes `text`; `None` for a `%` without two hex digits, or bytes that are not UTF-8.
-/// Hex digits decode the same in either case.
 fn decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -732,8 +656,6 @@ fn is_web(scheme: &str) -> bool {
     scheme == "http" || scheme == "https"
 }
 
-/// Splits a prefix the way matching walks it. A custom scheme is checked by NSH core's
-/// `check_scheme`: a reserved one is `DisallowedScheme`, a malformed one `InvalidArgument`.
 fn split_prefix(prefix: &str) -> Result<Prefix, DeepLinksError> {
     if prefix == "*" {
         return Ok(Prefix {
@@ -753,8 +675,6 @@ fn split_prefix(prefix: &str) -> Result<Prefix, DeepLinksError> {
     if let Some(Err(reason)) =
         (!is_web(&scheme)).then(|| nsh_core::url_scheme::check_scheme(&scheme))
     {
-        // A well-formed name fails `check_scheme` only for being reserved, and appending a
-        // letter keeps a name well-formed: that tells the two refusals apart.
         let reserved =
             !scheme.is_empty() && nsh_core::url_scheme::check_scheme(&format!("{scheme}x")).is_ok();
         let kind = if reserved {
@@ -803,8 +723,6 @@ fn split_prefix(prefix: &str) -> Result<Prefix, DeepLinksError> {
     })
 }
 
-/// How many bytes of `head` (a URL without query or fragment) the prefix takes; `None` when it
-/// does not match. Scheme and host compare case-insensitively, the path as written.
 fn strip_prefix(prefix: &Prefix, head: &str) -> Option<usize> {
     let colon = head.find(':')?;
     let scheme = &head[..colon];
@@ -851,7 +769,6 @@ fn strip_prefix(prefix: &Prefix, head: &str) -> Option<usize> {
     Some(at)
 }
 
-/// Matches `labels` against all of `host`; the bytes used.
 fn match_labels(labels: &[Label], host: &str) -> Option<usize> {
     let (first, rest) = labels.split_first()?;
     match first {
@@ -870,7 +787,6 @@ fn match_labels(labels: &[Label], host: &str) -> Option<usize> {
             if rest.is_empty() {
                 return (!host.is_empty()).then_some(host.len());
             }
-            // The longest run of whole labels that lets the rest match.
             for (at, _) in host
                 .match_indices('.')
                 .collect::<Vec<_>>()

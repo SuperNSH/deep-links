@@ -1,7 +1,3 @@
-//! A platform with no link intake: no launch link, and every wait refused at once with
-//! `ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM`, so nothing hangs. Built on every target; `mod.rs`
-//! wires it in only where no real backend exists.
-
 use std::future::ready;
 
 use crate::{
@@ -10,8 +6,6 @@ use crate::{
     links::LinkKind,
 };
 
-/// The backend of a platform that delivers no links. A verified web link resolved through it
-/// is `ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM`, as is every `next`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnsupportedBackend;
 

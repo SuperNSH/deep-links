@@ -1,4 +1,3 @@
-/** The codes a deep-links failure carries. Apps match on `code`; codes are never renamed. */
 export type DeepLinksErrorCode =
   | "ERR_DEEP_LINKS_INVALID_URL"
   | "ERR_DEEP_LINKS_URL_TOO_LARGE"
@@ -14,7 +13,6 @@ export type DeepLinksErrorCode =
   | "ERR_DEEP_LINKS_ASSOCIATION_INVALID"
   | "ERR_DEEP_LINKS_BACKEND";
 
-/** Same wording as the Rust crate's `ErrorKind::message`. */
 const MESSAGES: Record<DeepLinksErrorCode, string> = {
   ERR_DEEP_LINKS_INVALID_URL: "The link is not an absolute URL a link may be.",
   ERR_DEEP_LINKS_URL_TOO_LARGE: "The link is too long. Links have at most 16 KiB of text.",
@@ -33,10 +31,8 @@ const MESSAGES: Record<DeepLinksErrorCode, string> = {
 
 const KNOWN = new Set<string>(Object.keys(MESSAGES));
 
-/** Every code, in the order the goals list them. */
 export const DEEP_LINKS_ERROR_CODES = Object.keys(MESSAGES) as DeepLinksErrorCode[];
 
-/** A failed link call or route match. `code` is the stable name; `detail` says what specifically. */
 export class DeepLinksError extends Error {
   readonly code: DeepLinksErrorCode;
   readonly detail: string | null;
@@ -49,16 +45,10 @@ export class DeepLinksError extends Error {
   }
 }
 
-/** The error for a known code, with an optional detail. */
 export function deepLinksError(code: DeepLinksErrorCode, detail: string | null = null): DeepLinksError {
   return new DeepLinksError(code, detail);
 }
 
-/**
- * Turns whatever the native side or a host threw into a coded `DeepLinksError`. A host's
- * rejection carries `ERR_NSH_HOST_ERROR` with the code leading its message. Anything unknown is a
- * backend failure.
- */
 export function asDeepLinksError(error: unknown): DeepLinksError {
   if (error instanceof DeepLinksError) return error;
   const raw = (error ?? {}) as { code?: unknown; message?: unknown };

@@ -14,7 +14,6 @@ const APP_ID = "1A2B3C4D5E.com.supernsh.shop";
 const FINGERPRINT =
   "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99";
 
-// Byte for byte the JSON the Rust suite asserts (crates/nsh-deep-links/tests/association.rs).
 const ASSETLINKS = `[
   {
     "relation": [
@@ -88,7 +87,6 @@ test("assetlinks_statements_are_built_per_subdomain", () => {
 });
 
 test("association_validation_is_offline_and_never_fetches", () => {
-  // Any fetch fails the test: the validators take bytes and must never reach for the network.
   const realFetch = globalThis.fetch;
   let fetched = 0;
   globalThis.fetch = (() => {

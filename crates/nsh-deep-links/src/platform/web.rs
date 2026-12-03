@@ -1,7 +1,3 @@
-//! The web: the page's own address when the app loaded is the one link, read from NSH core
-//! (`UrlScheme.url()`). A browser tab gets no OS hand-off while it runs, so a wait is refused at
-//! once with `ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM`; there are no custom schemes in a tab.
-
 use std::future::ready;
 
 use crate::{

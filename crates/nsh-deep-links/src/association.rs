@@ -1,28 +1,15 @@
-//! The files that make the web vouch for the app: Android's `assetlinks.json` and Apple's
-//! `apple-app-site-association`, built and checked offline. Builders refuse bad input with
-//! `ERR_DEEP_LINKS_INVALID_ARGUMENT`; validators refuse a file that is malformed or names
-//! another app with `ERR_DEEP_LINKS_ASSOCIATION_INVALID`.
-//!
-//! Nothing here fetches. Validators take the bytes the caller already has: Apple's CDN caches a
-//! failed fetch for days, so a library guessing at verification state at runtime would be wrong
-//! for exactly as long.
-
 use nsh_core::JsonValue;
 use serde_json::json;
 
 use crate::error::{DeepLinksError, ErrorKind};
 
-/// The relation every Android statement declares.
 const HANDLE_ALL_URLS: &str = "delegate_permission/common.handle_all_urls";
 const ASSETLINKS_PATH: &str = ".well-known/assetlinks.json";
 const APPLE_PATH: &str = ".well-known/apple-app-site-association";
 
-/// One statement file and the address it is served at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssociationFile {
-    /// `https://<host>/.well-known/...`.
     pub url: String,
-    /// The file's JSON, pretty-printed with two-space indents.
     pub body: String,
 }
 
@@ -34,9 +21,6 @@ fn invalid(detail: impl Into<String>) -> DeepLinksError {
     DeepLinksError::new(ErrorKind::AssociationInvalid).with_detail(detail)
 }
 
-/// The `assetlinks.json` that vouches for `package`: one statement handing it every URL of the
-/// host, with the SHA-256 fingerprints of its signing certificates, upper case and
-/// colon-separated as Android writes them.
 pub fn assetlinks_json(package: &str, fingerprints: &[&str]) -> Result<String, DeepLinksError> {
     if !android_package_is_valid(package) {
         return Err(bad(format!(
@@ -57,7 +41,6 @@ pub fn assetlinks_json(package: &str, fingerprints: &[&str]) -> Result<String, D
         })?;
         normalized.push(colonated(&hex));
     }
-    // Keys in alphabetical order, so the output is the same whichever map serde_json uses.
     pretty(&json!([{
         "relation": [HANDLE_ALL_URLS],
         "target": {
@@ -68,8 +51,6 @@ pub fn assetlinks_json(package: &str, fingerprints: &[&str]) -> Result<String, D
     }]))
 }
 
-/// One `assetlinks.json` per host: `autoVerify` checks every host of every intent filter, and
-/// each subdomain serves its own file, so `example.com` and `www.example.com` both need one.
 pub fn assetlinks_files(
     hosts: &[&str],
     package: &str,
@@ -79,8 +60,6 @@ pub fn assetlinks_files(
     files(hosts, ASSETLINKS_PATH, &body)
 }
 
-/// The `apple-app-site-association` that vouches for `app_ids` (`TEAMID.bundle.id`) on the
-/// paths `components` names (`/orders/*`); none means every path, `/*`.
 pub fn apple_app_site_association(
     app_ids: &[&str],
     components: &[&str],
@@ -116,8 +95,6 @@ pub fn apple_app_site_association(
     }))
 }
 
-/// One `apple-app-site-association` per host: each subdomain in the entitlement's `applinks:`
-/// list is fetched on its own.
 pub fn apple_app_site_association_files(
     hosts: &[&str],
     app_ids: &[&str],
@@ -127,9 +104,6 @@ pub fn apple_app_site_association_files(
     files(hosts, APPLE_PATH, &body)
 }
 
-/// Checks an `assetlinks.json` for `package`: a non-empty list of well-formed statements, one of
-/// which hands `package` the host's URLs. A statement for another package alone is
-/// `ERR_DEEP_LINKS_ASSOCIATION_INVALID`.
 pub fn validate_assetlinks(text: &str, package: &str) -> Result<(), DeepLinksError> {
     if !android_package_is_valid(package) {
         return Err(bad(format!("`{package}` is not an Android package name")));
@@ -155,7 +129,6 @@ pub fn validate_assetlinks(text: &str, package: &str) -> Result<(), DeepLinksErr
             .and_then(JsonValue::as_object)
             .ok_or_else(|| invalid("a statement has a \"target\" object"))?;
         if target.get("namespace").and_then(JsonValue::as_str) != Some("android_app") {
-            // A web target (another site) is a valid statement this check does not judge.
             continue;
         }
         let named = target
@@ -190,9 +163,6 @@ pub fn validate_assetlinks(text: &str, package: &str) -> Result<(), DeepLinksErr
     Ok(())
 }
 
-/// Checks an `apple-app-site-association` for `app_id`: an `applinks` object whose details are
-/// well formed, one of which lists `app_id` (`appIDs`, or the pre-iOS 13 `appID`). A file for
-/// another team or bundle alone is `ERR_DEEP_LINKS_ASSOCIATION_INVALID`.
 pub fn validate_apple_app_site_association(text: &str, app_id: &str) -> Result<(), DeepLinksError> {
     if !apple_app_id_is_valid(app_id) {
         return Err(bad(format!(
@@ -311,13 +281,11 @@ fn component_is_valid(component: &str) -> bool {
     component.starts_with('/') && !component.contains(char::is_whitespace)
 }
 
-/// The fingerprint's 64 hex digits, upper case; `None` when it is not a SHA-256 fingerprint.
 fn fingerprint_hex(fingerprint: &str) -> Option<String> {
     let hex: String = fingerprint.chars().filter(|c| *c != ':').collect();
     (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| hex.to_uppercase())
 }
 
-/// Upper-case hex with a colon between bytes, as Android writes a fingerprint.
 fn colonated(hex: &str) -> String {
     hex.as_bytes()
         .chunks(2)
@@ -326,7 +294,6 @@ fn colonated(hex: &str) -> String {
         .join(":")
 }
 
-/// A package name: two or more dot-separated words, each a letter then letters, digits or `_`.
 fn android_package_is_valid(package: &str) -> bool {
     let words: Vec<&str> = package.split('.').collect();
     words.len() >= 2
@@ -337,8 +304,6 @@ fn android_package_is_valid(package: &str) -> bool {
         })
 }
 
-/// An app ID: a 10-character team ID of upper-case letters and digits, a dot, then a bundle ID
-/// of letters, digits, `-` and `.`.
 fn apple_app_id_is_valid(app_id: &str) -> bool {
     let Some((team, bundle)) = app_id.split_once('.') else {
         return false;

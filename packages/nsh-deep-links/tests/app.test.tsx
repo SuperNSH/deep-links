@@ -18,7 +18,6 @@ test("a_next_waiting_past_its_deadline_resolves_as_timeout", async () => {
   expect(app.texts()).toContain("waiting");
   await clock.runFor(1);
   await app.waitFor("text:ERR_DEEP_LINKS_TIMEOUT");
-  // The gate is free again, and the next link is not lost.
   await app.press("id:deliver");
   await app.press("id:wait");
   await app.waitFor("text:link Chat");

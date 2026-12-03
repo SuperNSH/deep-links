@@ -1,20 +1,15 @@
 import { checkScheme } from "./core";
 import { DeepLinksError, deepLinksError } from "./errors";
 
-/** What a `parse` entry turns a param into. */
 export type ParamType = "string" | "number" | "integer" | "boolean";
 
-/** A param's value: a string, or what its `parse` type made of it. */
 export type ParamValue = string | number | boolean;
 
-/** The screen a link routes to, and its params: path params first, then the query's. */
 export interface RouteMatch {
-  /** The config key of the matched screen (the leaf, for nested screens). */
   screen: string;
   params: Record<string, ParamValue>;
 }
 
-/** A screen's config: a pattern, or an object with one and more. */
 export type ScreenConfig =
   | string
   | {
@@ -25,7 +20,6 @@ export type ScreenConfig =
       screens?: Record<string, ScreenConfig>;
     };
 
-/** A linking config, as React Navigation's `linking` writes it. */
 export interface LinkingConfig {
   prefixes?: string[];
   path?: string;
@@ -71,7 +65,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** React Navigation's specificity ranks; a missing segment (the pattern's end) is 5. */
 function rank(part: Part | undefined): number {
   if (part === undefined) return 5;
   if (part.kind === "static") return 0;
@@ -82,7 +75,6 @@ function rank(part: Part | undefined): number {
   return regex ? 6 : 7;
 }
 
-/** Plain decimal text, as JSON writes a number: no `+`, no hex, no `Infinity`, no spaces. */
 function isDecimal(text: string): boolean {
   return /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text);
 }
@@ -107,7 +99,6 @@ function parseValue(kind: ParamType, text: string): ParamValue | undefined {
   }
 }
 
-/** Percent-decodes; `null` for a `%` without two hex digits, or bytes that are not UTF-8. */
 function decode(text: string): string | null {
   try {
     return decodeURIComponent(text);
@@ -135,7 +126,6 @@ function join(parent: string, child: string): string {
   return `${p}/${c}`;
 }
 
-/** Splits a pattern with `getPatternParts`' rules, refusing what it refuses. */
 function parsePattern(pattern: string): Part[] {
   const bad = (what: string) => invalid(`the pattern \`${pattern}\`: ${what}`);
   const chars = Array.from(pattern);
@@ -204,7 +194,6 @@ function parsePattern(pattern: string): Part[] {
   return parts;
 }
 
-/** The regex between the `(` at `open` and its matching `)`, escapes and classes respected. */
 function regexSource(chars: string[], open: number): { source: string; end: number } | null {
   let depth = 0;
   let escaped = false;
@@ -226,7 +215,6 @@ function regexSource(chars: string[], open: number): { source: string; end: numb
   return null;
 }
 
-/** Whether `parts` match all of `segments`; repeats and the wildcard take the most they can. */
 function walk(parts: Part[], segments: string[], params: Map<string, string>): boolean {
   const part = parts[0];
   if (part === undefined) return segments.length === 0;
@@ -262,7 +250,6 @@ function walk(parts: Part[], segments: string[], params: Map<string, string>): b
   return false;
 }
 
-/** The query's pairs, decoded (raw where they do not decode); a later key replaces an earlier one. */
 function parseQuery(query: string): [string, string][] {
   const pairs: [string, string][] = [];
   for (const pair of query.split("&")) {
@@ -289,8 +276,6 @@ function splitPrefix(prefix: string): Prefix {
   if (!isWeb(scheme)) {
     const reason = checkScheme(scheme);
     if (reason !== null) {
-      // A well-formed name fails core's check only for being reserved, and appending a letter
-      // keeps a name well-formed: that tells the two refusals apart.
       const reserved = scheme !== "" && checkScheme(`${scheme}x`) === null;
       throw deepLinksError(reserved ? "ERR_DEEP_LINKS_DISALLOWED_SCHEME" : "ERR_DEEP_LINKS_INVALID_ARGUMENT", reason);
     }
@@ -315,7 +300,6 @@ function splitPrefix(prefix: string): Prefix {
   return { scheme, any: false, labels, path: path === "" ? "" : `/${path}`, raw: prefix };
 }
 
-/** Matches `labels` against all of `host`; the characters used, or -1. */
 function matchLabels(labels: Label[], host: string): number {
   const first = labels[0];
   if (first === undefined) return -1;
@@ -336,7 +320,6 @@ function matchLabels(labels: Label[], host: string): number {
   return -1;
 }
 
-/** How many characters of `head` the prefix takes; -1 when it does not match. */
 function stripPrefix(prefix: Prefix, head: string): number {
   const colon = head.indexOf(":");
   if (colon <= 0) return -1;
@@ -388,7 +371,6 @@ function typed(route: Route, name: string, text: string): ParamValue {
 }
 
 function collectScreens(screens: Record<string, unknown>, parent: string, routes: Route[]): void {
-  // Sorted, so equally specific patterns tie-break the same as in Rust.
   const names = Object.keys(screens).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   for (const screen of names) {
     if (screen === "") throw invalid("a screen's name is not empty");
@@ -457,23 +439,16 @@ function collectScreens(screens: Record<string, unknown>, parent: string, routes
   }
 }
 
-/** An app's validated linking config: prefixes, and the patterns that map paths to screens. */
 export class RouteTable {
   private constructor(
     private readonly prefixList: Prefix[],
     private readonly routes: Route[],
   ) {}
 
-  /** A table with no prefixes and no routes: every link is without a route. */
   static empty(): RouteTable {
     return new RouteTable([], []);
   }
 
-  /**
-   * Builds the table from a config. A bad pattern, an extraneous key, two screens on one pattern
-   * or params in the root `path` throw `ERR_DEEP_LINKS_INVALID_ARGUMENT`; a prefix claiming a
-   * reserved scheme throws `ERR_DEEP_LINKS_DISALLOWED_SCHEME`.
-   */
   static fromConfig(config: LinkingConfig | unknown): RouteTable {
     if (!isObject(config)) throw invalid('the config is an object: { "prefixes": [...], "screens": { ... } }');
     for (const key of Object.keys(config)) {
@@ -521,12 +496,10 @@ export class RouteTable {
     return new RouteTable(prefixes, routes);
   }
 
-  /** The prefixes as configured. */
   prefixes(): string[] {
     return this.prefixList.map((prefix) => prefix.raw);
   }
 
-  /** The custom schemes the prefixes claim, lower case, each once. */
   claimedSchemes(): string[] {
     const schemes: string[] = [];
     for (const prefix of this.prefixList) {
@@ -536,7 +509,6 @@ export class RouteTable {
     return schemes;
   }
 
-  /** Whether an `http(s)` link's authority (`host` or `host:port`) is one a prefix of the same scheme names. */
   allowsHost(scheme: string, authority: string): boolean {
     return this.prefixList.some(
       (prefix) =>
@@ -547,10 +519,6 @@ export class RouteTable {
     );
   }
 
-  /**
-   * The route `url` maps to; the fragment is not part of the match. Throws
-   * `ERR_DEEP_LINKS_NO_ROUTE` or `ERR_DEEP_LINKS_INVALID_PARAMETER`.
-   */
   matchUrl(url: string): RouteMatch {
     const hash = url.indexOf("#");
     const withoutFragment = hash === -1 ? url : url.slice(0, hash);
@@ -564,7 +532,6 @@ export class RouteTable {
     throw noRoute("no prefix of the route table matches the link");
   }
 
-  /** The route a path (`/orders/42?tab=lines`) maps to, without a prefix. */
   matchPath(path: string): RouteMatch {
     const hash = path.indexOf("#");
     const withoutFragment = hash === -1 ? path : path.slice(0, hash);

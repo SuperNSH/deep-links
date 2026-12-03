@@ -1,5 +1,3 @@
-//! The route-table and config edge cases of docs/goals.md, named as goals.md names them.
-
 use nsh_deep_links::{DeepLinksError, RouteMatch, RouteTable};
 use serde_json::{Value, json};
 
@@ -22,7 +20,6 @@ fn matched(table: &RouteTable, url: &str) -> RouteMatch {
 
 #[test]
 fn more_specific_patterns_match_before_wildcards() {
-    // Listed least specific first: the order in the config does not decide.
     let routes = table(&json!({
         "prefixes": ["myapp://"],
         "screens": {
@@ -68,7 +65,6 @@ fn a_param_failing_its_parse_schema_rejects_as_invalid_parameter() {
         "myapp://price/1e400",
         "myapp://price/0x10",
     ] {
-        // Never routed with a bad value, and never handed to a looser pattern instead.
         assert_eq!(
             code(routes.match_url(url)),
             "ERR_DEEP_LINKS_INVALID_PARAMETER",
@@ -148,7 +144,6 @@ fn conflicting_patterns_for_two_screens_reject_as_invalid_argument() {
         code(RouteTable::from_config(&nested)),
         "ERR_DEEP_LINKS_INVALID_ARGUMENT"
     );
-    // One screen claiming one pattern twice is not a conflict.
     let alias = json!({
         "prefixes": ["myapp://"],
         "screens": { "Order": { "path": "orders/:id", "alias": ["orders/:id", "o/:id"] } }
@@ -174,7 +169,6 @@ fn a_reserved_scheme_in_a_claim_is_rejected_as_disallowed() {
             "{scheme}"
         );
     }
-    // A scheme that is not of URL-scheme form is a config error, not a reserved one.
     let malformed = json!({ "prefixes": ["1app://"], "screens": {} });
     assert_eq!(
         code(RouteTable::from_config(&malformed)),

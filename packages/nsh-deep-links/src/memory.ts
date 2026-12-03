@@ -3,20 +3,11 @@ import { MAX_PENDING } from "./core";
 import { type DeepLinksError, type DeepLinksErrorCode, deepLinksError } from "./errors";
 import type { LinkKind } from "./links";
 
-/** A backend the test scripts, the mirror of the crate's `FakeBackend`. */
 export interface MemoryDeepLinks extends DeepLinksBackend {
-  /** Sets the URL the app was started with. */
   setInitial(url: string | null): void;
-  /** Makes reading the launch URL fail with `code`. */
   failInitial(code: DeepLinksErrorCode): void;
-  /**
-   * Hands a URL over: to the waiting call at once, else to the queue, the oldest dropped past
-   * `MAX_PENDING`. Throws `ERR_DEEP_LINKS_BUSY` for a copy of the link the last wait resolved with.
-   */
   deliver(url: string): void;
-  /** Fails the waiting `nextUrl` with `code`, else the next call, before any queued link. */
   failNext(code: DeepLinksErrorCode): void;
-  /** Fails the waiting `nextUrl` as the platform's bridge would: `ERR_DEEP_LINKS_BACKEND`. */
   failPlatform(): void;
   setWebLinkKind(kind: LinkKind | null): void;
   waiting(): boolean;
@@ -28,7 +19,6 @@ export interface MemoryDeepLinks extends DeepLinksBackend {
 
 type Waiter = { resolve: (url: string) => void; reject: (error: DeepLinksError) => void };
 
-/** A memory backend, for tests and for apps that run without a platform behind them. */
 export function memoryBackend(): MemoryDeepLinks {
   let initial: string | null = null;
   let initialError: DeepLinksErrorCode | null = null;

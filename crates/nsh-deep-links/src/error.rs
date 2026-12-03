@@ -1,43 +1,23 @@
-//! The errors a link call reports. Each has a stable code; a message says what to do.
-
 use std::fmt;
 
-/// What went wrong, as a stable code; see [`DeepLinksError::code`].
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorKind {
-    /// The link is not an absolute URL, or has whitespace or control characters.
     InvalidUrl,
-    /// The link is longer than `nsh_core::url_scheme::MAX_URL_LEN` bytes.
     UrlTooLarge,
-    /// The link's scheme is neither one the app claims nor `http(s)` for verified web links.
     DisallowedScheme,
-    /// The `http(s)` link's host is not one the route table's prefixes allow.
     HostNotAllowed,
-    /// The link's path matches no pattern in the route table.
     NoRoute,
-    /// A link parameter failed the schema its route declares for it.
     InvalidParameter,
-    /// An argument a call takes is empty or of the wrong shape.
     InvalidArgument,
-    /// The platform cannot deliver verified web links here (desktop, web).
     UnsupportedPlatform,
-    /// Another wait is already running. One link is waited for at a time.
     Busy,
-    /// The wait was cancelled by `stop`, or its future dropped.
     Cancelled,
-    /// The platform gave no answer before its deadline.
     Timeout,
-    /// An association file is malformed, or names the wrong app.
     AssociationInvalid,
-    /// The platform failed; `detail` holds its own message where it gives one.
     Backend,
 }
 
-/// A failed link call or route match.
-///
-/// `Display` names the code's message, and the detail when there is one. The detail never
-/// holds link text or other data that came from outside the app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeepLinksError {
     kind: ErrorKind,
@@ -45,34 +25,28 @@ pub struct DeepLinksError {
 }
 
 impl DeepLinksError {
-    /// An error of `kind`, with no detail.
     pub fn new(kind: ErrorKind) -> Self {
         Self { kind, detail: None }
     }
 
-    /// The same error, with a sentence saying what specifically went wrong.
     #[must_use]
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
         self
     }
 
-    /// What went wrong.
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }
 
-    /// The detail, when there is one.
     pub fn detail(&self) -> Option<&str> {
         self.detail.as_deref()
     }
 
-    /// The stable code, such as `ERR_DEEP_LINKS_CANCELLED`. Apps match on this.
     pub fn code(&self) -> &'static str {
         self.kind.code()
     }
 
-    /// The message: what to do, then the detail when there is one. The same text as `Display`.
     pub fn message(&self) -> String {
         self.joined()
     }
@@ -86,7 +60,6 @@ impl DeepLinksError {
 }
 
 impl ErrorKind {
-    /// The stable code of this kind.
     pub fn code(self) -> &'static str {
         match self {
             ErrorKind::InvalidUrl => "ERR_DEEP_LINKS_INVALID_URL",
@@ -105,7 +78,6 @@ impl ErrorKind {
         }
     }
 
-    /// What to do about it, in one sentence.
     pub fn message(self) -> &'static str {
         match self {
             ErrorKind::InvalidUrl => "The link is not an absolute URL a link may be.",

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 readme = "../../README.md"
-# crates.io finds NSH modules by this keyword.
 keywords = ["nshm", "nsh", "deep-links"]
 
 [lib]
@@ -15,15 +14,12 @@ name = "nsh_deep_links"
 path = "src/lib.rs"
 
 [dependencies]
-# 0.5.0 is the first crates.io release that ships `url_scheme` (docs/decisions.md #1); 0.8.0 is the pin.
 nsh-core = "0.8.0"
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "sync", "time"] }
 serde_json = "1"
 url = "2.5"
 regex = { version = "1.11", default-features = false, features = ["std", "unicode-perl"] }
 
-# Apple: Universal Links arrive as an NSUserActivity on the app's (macOS) or scene's (iOS)
-# delegate, which this crate teaches `continueUserActivity` at runtime, on the main queue.
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
@@ -37,7 +33,6 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 dispatch2 = "0.3.1"
 
-# Android: the launch intent's App Link over JNI. ndk-context carries the VM and the activity.
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 ndk-context = "0.1.1"

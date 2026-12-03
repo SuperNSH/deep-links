@@ -5,11 +5,6 @@ import type { LinkKind } from "./links";
 
 const KINDS: LinkKind[] = ["universal", "app", "custom", "web"];
 
-/**
- * The Rust crate's platform intake (`nsh-deep-links/native`): Universal Links on Apple, the launch
- * App Link on Android, custom schemes through NSH core. The app or package must list the crate
- * under `"rust"` in `nsh.json`; importing this module without it fails the bundle.
- */
 export function rustBackend(): DeepLinksBackend {
   return new RustBackend();
 }

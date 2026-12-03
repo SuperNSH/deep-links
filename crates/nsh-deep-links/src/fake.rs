@@ -1,7 +1,3 @@
-//! A backend whose deliveries the test scripts: the launch link, links while the app runs,
-//! duplicates, platform failures and cancels. Tests use it, and so can an app that runs without
-//! a platform behind it.
-
 use std::{
     future::ready,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -14,11 +10,6 @@ use crate::{
     links::LinkKind,
 };
 
-/// A backend with a scripted launch link and a queue of deliveries. Clones share one state.
-///
-/// It keeps the platforms' rules: a cancelled wait resolves `ERR_DEEP_LINKS_CANCELLED`, a
-/// delivery with no wait is held, the oldest dropped past [`crate::MAX_PENDING`], and the same
-/// link fired twice while the first copy resolves is refused as `ERR_DEEP_LINKS_BUSY`.
 #[derive(Clone)]
 pub struct FakeBackend {
     shared: Arc<Shared>,
@@ -38,14 +29,12 @@ struct State {
 }
 
 impl Default for FakeBackend {
-    /// A backend with nothing scripted: no launch link, no deliveries, no verified web links.
     fn default() -> Self {
         Self::new()
     }
 }
 
 impl FakeBackend {
-    /// A backend with nothing scripted.
     pub fn new() -> Self {
         Self {
             shared: Arc::new(Shared {
@@ -62,62 +51,48 @@ impl FakeBackend {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Sets the URL the app was started with.
     pub fn set_initial(&self, url: Option<&str>) {
         self.lock().initial = url.map(str::to_owned);
     }
 
-    /// Makes reading the launch URL fail with `error`, as a platform whose bridge broke.
     pub fn fail_initial(&self, error: DeepLinksError) {
         self.lock().initial_error = Some(error);
     }
 
-    /// Hands a URL over: to the waiting call at once, else to the queue. `Err(Busy)` when it is
-    /// a copy of the link the last wait resolved with.
     pub fn deliver(&self, url: &str) -> Result<(), DeepLinksError> {
         self.shared.inbox.deliver(url)
     }
 
-    /// Makes the waiting `next_url` fail with `error`, else the next call, before any queued
-    /// link: a platform failure (`ERR_DEEP_LINKS_BACKEND`), a deadline, a system cancel.
     pub fn fail_next(&self, error: DeepLinksError) {
         self.shared.inbox.fail(error);
     }
 
-    /// Fails the waiting `next_url` as the platform's bridge would: `ERR_DEEP_LINKS_BACKEND`.
     pub fn fail_platform(&self) {
         self.fail_next(
             DeepLinksError::new(ErrorKind::Backend).with_detail("the scripted platform failed"),
         );
     }
 
-    /// Sets what `web_link_kind` answers; `None` by default, as a platform without verified
-    /// web links.
     pub fn set_web_link_kind(&self, kind: Option<LinkKind>) {
         self.lock().web_kind = kind;
     }
 
-    /// Whether a `next_url` call waits for its answer.
     pub fn waiting(&self) -> bool {
         self.shared.inbox.waiting()
     }
 
-    /// The links held for the next waits, oldest first.
     pub fn queued(&self) -> Vec<String> {
         self.shared.inbox.queued()
     }
 
-    /// How many links were handed to a waiting call or taken from the queue.
     pub fn deliveries(&self) -> usize {
         self.shared.inbox.deliveries()
     }
 
-    /// How many times a wait was asked to cancel.
     pub fn cancels(&self) -> usize {
         self.shared.inbox.cancels()
     }
 
-    /// How many times the launch URL was read.
     pub fn initial_reads(&self) -> usize {
         self.lock().initial_reads
     }

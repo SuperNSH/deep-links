@@ -1,7 +1,3 @@
-//! The platform backends. Each target gets one `NativeBackend`; a target with none gets
-//! [`unsupported::UnsupportedBackend`], which is public and built on every target so its coded
-//! refusals are testable anywhere.
-
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_vendor = "apple")]
@@ -26,7 +22,6 @@ use std::sync::Arc;
 
 use crate::backend::Backend;
 
-/// The backend of the target this build runs on.
 pub(crate) fn default_backend() -> Arc<dyn Backend> {
     #[cfg(target_vendor = "apple")]
     return Arc::new(apple::NativeBackend);
