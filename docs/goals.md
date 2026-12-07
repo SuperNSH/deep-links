@@ -117,7 +117,7 @@ pass in CI run https://github.com/SuperNSH/deep-links/actions/runs/44376314593; 
 3. The Rust suite passes: `cargo test -p nsh-deep-links --all-targets`, including one
    integration test per edge case below, named exactly as listed.
 4. The TS suite passes: `nsh check`, `nsh build` with no warning, and `nsh test` in
-   `packages/nsh-deep-links`, with the same edge cases under the same names.
+   `tsx/`, with the same edge cases under the same names.
 5. Every code in the error enum is asserted by at least one named edge-case test in each
    language.
 6. Route matching and association output are identical across languages: both suites
@@ -148,8 +148,8 @@ is the stable string apps match on. Add-only: codes are never renamed or reused.
 
 ## Edge cases
 
-Every case maps to one test, in Rust (`crates/nsh-deep-links/tests/{links,routes,association}.rs`)
-and TS (`packages/nsh-deep-links/tests/{links,routes,association}.test.ts`, the deadline case
+Every case maps to one test, in Rust (`tests/{links,routes,association}.rs`)
+and TS (`examples/tsx-app/tests/{links,routes,association}.test.ts`, the deadline case
 in `app.test.tsx`), under the same name, driven through the public API with `FakeBackend` /
 `memoryBackend()`: never FFI, a JVM, the DOM or the network. Rust waits run on tokio's
 paused clock; the TS deadline case runs on the app's manual clock.

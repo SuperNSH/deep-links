@@ -1,5 +1,6 @@
 import { mount, signal, Text, View } from "nsh";
-import { DeepLinks, DeepLinksError, RouteTable, memoryBackend } from "./src";
+import { DeepLinks, DeepLinksError, RouteTable } from "nsh-deep-links";
+import { memoryBackend } from "nsh-deep-links/memory";
 
 const backend = memoryBackend();
 const links = new DeepLinks(

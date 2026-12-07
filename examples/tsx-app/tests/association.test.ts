@@ -6,7 +6,7 @@ import {
   assetlinksJson,
   validateAppleAppSiteAssociation,
   validateAssetlinks,
-} from "../src";
+} from "nsh-deep-links";
 import { thrown } from "./helpers";
 
 const PACKAGE = "com.supernsh.shop";

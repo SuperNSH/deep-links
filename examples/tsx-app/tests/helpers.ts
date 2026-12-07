@@ -1,4 +1,4 @@
-import { DeepLinks, DeepLinksError, type Link, type LinkKind, type MemoryDeepLinks, RouteTable, memoryBackend } from "../src";
+import { DeepLinks, DeepLinksError, type Link, type LinkKind, type MemoryDeepLinks, RouteTable, memoryBackend } from "nsh-deep-links";
 
 export function routes(): RouteTable {
   return RouteTable.fromConfig({

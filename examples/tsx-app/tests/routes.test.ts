@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { RouteTable } from "../src";
+import { RouteTable } from "nsh-deep-links";
 import { thrown } from "./helpers";
 
 test("more_specific_patterns_match_before_wildcards", () => {

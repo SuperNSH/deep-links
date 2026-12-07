@@ -1,0 +1,11 @@
+{
+  "name": "Deep links demo",
+  "id": "dev.supernsh.deep-links.demo",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "capabilities": {},
+  "dependencies": {
+    "nsh-deep-links": { "path": "../.." }
+  }
+}

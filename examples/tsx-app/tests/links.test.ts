@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { DeepLinks, MAX_PENDING, MAX_URL_LEN, memoryBackend, unsupportedBackend } from "../src";
+import { DeepLinks, MAX_PENDING, MAX_URL_LEN, memoryBackend, unsupportedBackend } from "nsh-deep-links";
 import { code, delivered, routes, setup, thrown } from "./helpers";
 
 test("a_cold_start_link_dispatches_exactly_once", async () => {

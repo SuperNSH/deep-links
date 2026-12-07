@@ -1,0 +1,8 @@
+{
+  "name": "nsh-deep-links rust",
+  "id": "dev.supernsh.deep-links.rust",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App"
+}
