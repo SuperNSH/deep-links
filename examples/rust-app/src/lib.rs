@@ -40,12 +40,16 @@ pub fn screen(fake: FakeBackend, links: DeepLinks) -> impl IntoElement {
                 spawn(async move {
                     status.set("waiting".to_owned());
                     match links.next().await {
-                        Ok(link) => status.set(format!(
-                            "{} {} {}",
-                            link.kind.as_str(),
-                            link.route.screen,
-                            link.route.params
-                        )),
+                        Ok(link) => {
+                            let params =
+                                serde_json::to_string(&link.route.params).unwrap_or_default();
+                            status.set(format!(
+                                "{} {} {}",
+                                link.kind.as_str(),
+                                link.route.screen,
+                                params
+                            ));
+                        }
                         Err(error) => status.set(error.code().to_owned()),
                     }
                 })
