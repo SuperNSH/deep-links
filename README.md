@@ -1,11 +1,16 @@
 # nsh-deep-links
 
-Universal Links on iOS and macOS, App Links on Android, and the app's custom URL schemes for
-Native Shell (NSH) 0.8.0 apps: each link checked, classified and routed to a screen, and
-delivered exactly once.
+Universal Links on iOS and macOS, App Links on Android, and custom URL schemes for [Native Shell](https://nsh.dev) apps in Rust and in TSX. Each incoming link is validated, classified and routed to a screen, and delivered exactly once.
 
-Part of the NSH capability set: a Rust crate, a TypeScript package that mirrors it, docs in
-`docs/`, CI on GitHub Actions, and a status page at https://supernsh.github.io/deep-links/.
+What it does:
+
+- Reads the link that launched the app, then the next link while it runs, over one waiter at a time.
+- Validates the URL against the app's prefixes, classifies it as `universal`, `app`, `custom` or `web`, and matches it against a route table with typed parameters.
+- Builds and validates the `apple-app-site-association` and `assetlinks.json` files the web server must serve.
+- Reports failures with stable codes such as `ERR_DEEP_LINKS_NO_ROUTE`, `ERR_DEEP_LINKS_DISALLOWED_SCHEME` or `ERR_DEEP_LINKS_TIMEOUT`.
+- Exposes `#[native_module("nsh-deep-links/native")]` with `NativeDeepLinks`, `rustBackend`, `memoryBackend`, `DeepLinks` and `RouteTable` in TSX.
+
+`docs/parity.md` maps every reference API to what it does here. `docs/decisions.md` records why each choice was made.
 
 ## Install
 
@@ -15,28 +20,37 @@ In the app's directory:
 nsh add nsh-deep-links
 ```
 
-Needs NSH 0.8.0 or later.
+Needs NSH 0.8.1 or later.
 
-TSX imports `nsh-deep-links`, `nsh-deep-links/rust` and `nsh-deep-links/memory`.
+The TSX imports are `nsh-deep-links`, `nsh-deep-links/rust` and `nsh-deep-links/memory`.
 
-## Status
+## Try the demo
 
-Implemented and green in CI: run https://github.com/SuperNSH/deep-links/actions/runs/44376314593 (commit 274d269, "build: move to NSH 0.6.0")
-passed all nine jobs: format, rust on Ubuntu, macOS and Windows, clippy cross-checks for
-`aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android` and
-`wasm32-unknown-unknown`, and the TypeScript job (`nsh check`, `nsh build` with no warning,
-`nsh test`). The macOS job was cancelled in the queue once and passed on a re-run of the same
-run. Nothing has run on a device or simulator: the Apple and Android bridges are only
-compile-checked. The Apple bridge changed after that run (it now chains NSH 0.8.0's own
-`continueUserActivity`), and its macOS test has not run in CI yet.
+The demo in `examples/demo` routes a custom-scheme link, a Universal Link and an unclaimed scheme through the memory backend, and lists what it opened. Open it on the web at https://supernsh.github.io/deep-links/, or download a build of the latest `master`:
 
-What a platform delivers, and the two gaps a crate cannot close (an iOS cold-start Universal
-Link, an App Link reaching a running Android app), are in
-[docs/goals.md](docs/goals.md#platform-scope).
+| Platform | Download |
+|---|---|
+| macOS (Apple silicon) | [deep-links-demo-macos-arm64.zip](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-macos-arm64.zip) |
+| macOS (Intel) | [deep-links-demo-macos-x86_64.zip](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-macos-x86_64.zip) |
+| Linux x86_64 | [deep-links-demo-linux-x86_64.tar.gz](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-linux-x86_64.tar.gz) |
+| Linux arm64 | [deep-links-demo-linux-arm64.tar.gz](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-linux-arm64.tar.gz) |
+| Windows x86_64 | [deep-links-demo-windows-x86_64.zip](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-windows-x86_64.zip) |
+| Windows arm64 | [deep-links-demo-windows-arm64.zip](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-windows-arm64.zip) |
+| iOS simulator | [deep-links-demo-ios-simulator.zip](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-ios-simulator.zip) |
+| Android (arm64) | [deep-links-demo-android.apk](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-android.apk) |
+| Web (static site) | [deep-links-demo-web.tar.gz](https://github.com/SuperNSH/deep-links/releases/latest/download/deep-links-demo-web.tar.gz) |
 
-## Use
+- **macOS:** the app is signed ad hoc, not notarized, and needs macOS 14 or later. Clear the browser quarantine before opening it: `xattr -dr com.apple.quarantine <the unzipped .app>`.
+- **iOS simulator:** an arm64 simulator build, so it needs Xcode with an iOS simulator runtime on an Apple silicon Mac. Unzip and install it on a booted simulator with `xcrun simctl install booted <the unzipped .app>`, or drag the `.app` onto the simulator window.
 
-Rust:
+## Install and use it in Rust
+
+Add the crate to `Cargo.toml`:
+
+```toml
+[dependencies]
+nsh-deep-links = "0.1"
+```
 
 ```rust
 use nsh_deep_links::{DeepLinks, RouteTable};
@@ -46,53 +60,78 @@ let routes = RouteTable::from_config(&serde_json::json!({
     "screens": { "Order": { "path": "orders/:id", "parse": { "id": "integer" } } }
 }))?;
 let links = DeepLinks::platform(routes);
+
 if let Some(link) = links.initial().await? {
     // link.kind, link.route.screen, link.route.params
 }
 let next = links.next().await?;
 ```
 
-TypeScript (the app lists the crate under `"rust"` in `nsh.json`):
+## Install and use it in TSX
 
-```ts
+After `nsh add nsh-deep-links`, import as below. From a local checkout instead, add a path dependency in the app's `nsh.json`:
+
+```json
+{
+  "name": "My app",
+  "id": "com.example.app",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "dependencies": {
+    "nsh-deep-links": { "path": "path/to/deep-links" }
+  }
+}
+```
+
+```tsx
 import { DeepLinks, RouteTable } from "nsh-deep-links";
+import { rustBackend } from "nsh-deep-links/rust";
 
-const links = DeepLinks.platform(
+const links = new DeepLinks(
+  rustBackend(),
   RouteTable.fromConfig({
     prefixes: ["https://example.com", "myapp://"],
     screens: { Order: { path: "orders/:id", parse: { id: "integer" } } },
   }),
 );
+
 const launch = await links.initial();
 const next = await links.next();
 ```
 
-The app still declares what the system needs: its schemes in `nsh.json` `schemes`, the
-`applinks:` associated domains in its entitlements, and an `android:autoVerify` intent filter.
-`nsh_deep_links::association` (TS: `assetlinksFiles`, `appleAppSiteAssociationFiles`) builds and
-checks the files the web server must serve, one per host.
+The app still declares what the system needs: its schemes in `nsh.json` `schemes`, the `applinks:` associated domains in its entitlements, and an `android:autoVerify` intent filter. `nsh_deep_links::association` (TS: `assetlinksFiles`, `appleAppSiteAssociationFiles`) builds and checks the files the web server must serve, one per host.
+
+`examples/demo` is a complete app over the memory backend. `examples/tsx-app` holds the TSX example and `nsh test` suite, and `examples/rust-app` holds the Rust example and headless test.
 
 ## Layout
 
-- `crates/nsh-deep-links`: the crate. `links.rs` (`DeepLinks`, the pipeline), `routes.rs`
-  (`RouteTable`), `association.rs`, `backend.rs` + `inbox.rs` (the platform seam and its
-  delivery rules), `fake.rs` (`FakeBackend`), `native.rs` (`NativeDeepLinks` for TSX), and
-  `platform/` (`apple`, `android`, `windows`, `linux`, `web`, `unsupported`, and `core_links`,
-  the NSH core intake they share). Tests in `tests/`.
-- `packages/nsh-deep-links`: the TypeScript package, `src/` mirroring the crate, `tests/`, and
-  an `App.tsx` demo on a memory backend.
-- `docs/goals.md`: the contract, edge cases and their tests. `docs/parity.md`: the reference
-  APIs mapped, and status. `docs/decisions.md`: decisions. `docs/brief.md`: the research brief.
-- `site/`: the status page, published by `.github/workflows/pages.yml`.
+- `src/`: the Rust crate and native module — `links.rs` (the pipeline), `routes.rs` (`RouteTable`), `association.rs`, `backend.rs` + `inbox.rs`, `fake.rs`, `native.rs`, and the platform bridges under `src/platform/`.
+- `tsx/`: the TypeScript module (`index.ts`, `links.ts`, `routes.ts`, `association.ts`, `errors.ts`, `memory.ts`, `rust.ts`, `unsupported.ts`).
+- `tests/`: Rust integration tests (`links.rs`, `routes.rs`, `association.rs`).
+- `examples/demo/`: NSH demo app packaged for all nine targets.
+- `examples/tsx-app/`: TSX example and pure `nsh test` suite.
+- `examples/rust-app/`: Rust example and `nsh_testing::Headless` test.
+- `docs/`: `brief.md`, `goals.md`, `decisions.md`, `parity.md`.
 
-## Checks
+## What CI does, and what it does not
 
-`.github/workflows/ci.yml` runs `cargo fmt --check`, clippy and `cargo test` on Linux, macOS
-and Windows, clippy for the iOS, Android and wasm targets, and `nsh check`, `nsh build` (no
-warnings) and `nsh test` in `packages/nsh-deep-links`.
+CI runs on every push to `master` and on pull requests:
 
-## Licence
+- **Format**: `cargo fmt --all -- --check` for the root crate and `examples/rust-app`.
+- **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-deep-links` and `examples/rust-app`.
+- **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and builds it.
+- **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code.
+- **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
+- **Demo**, on `master` only (or manual dispatch with `demo: true`): NSH 0.8.1 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds.
+- **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/deep-links/.
 
-MIT. See [LICENSE](LICENSE).
+No bridge has run on a real device, browser or desktop session in CI: the Apple, Android, Windows, Linux and web link intake stays compile-checked and unit-tested. [docs/parity.md](docs/parity.md) tracks the evidence.
 
-Repository: https://github.com/SuperNSH/deep-links
+## Development
+
+Nothing builds on a developer's machine. Compile, test and package in CI, and read the results with `gh run`. `cargo fmt` is the only local command the repo expects.
+
+## License
+
+MIT, as in [LICENSE](LICENSE).

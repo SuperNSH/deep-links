@@ -2,7 +2,7 @@
 
 The `app_links` names come from `.refs/app_links` (pub 7.2.2: `app_links/lib/src/app_links.dart`, `app_links_platform_interface/lib/`, `app_links_web/lib/`). The React Navigation names come from `.refs/react-navigation` (`@react-navigation/native` 8.0.0-alpha.51, `@react-navigation/core` 8.0.0-alpha.41: `packages/native/src/{types,useLinking.native,useLinkTo,useLinkProps,useLinkBuilder,useRoutePath,Link,extractPathFromURL,getStateFromHref}.tsx` and `packages/core/src/{getStateFromPath,getPathFromState,getActionFromState,validatePathConfig,getPatternParts,types}.tsx`). The Tauri names come from `.refs/plugins-workspace/plugins/deep-link` 2.6.3 (`src/{lib,commands,config,error}.rs`, `guest-js/index.ts`). All read on 2026-11-11.
 
-Every row below is a design mapping checked against the code in `crates/nsh-deep-links` and `packages/nsh-deep-links`. The status of each capability, and what ran where, is in the Status section at the end.
+Every row below is a design mapping checked against the code in `src/` and `tsx/`. The status of each capability, and what ran where, is in the Status section at the end.
 
 Status words:
 
@@ -108,4 +108,3 @@ What exists, and what ran. Local runs were on macOS (arm64) on 2026-11-17. CI: h
 | Custom schemes through NSH core | implemented, compile-checked only on the platforms | never run inside an NSH app; outside an engine the code paths answer coded errors, which the suites do not reach |
 | Windows, Linux, web backends | implemented | clippy for `x86_64-pc-windows-gnu` and `wasm32-unknown-unknown` locally; Linux in CI only |
 | Device tests | not started | none |
-| Status page | updated to this status | `site/index.html` |
