@@ -26,7 +26,7 @@ The TSX imports are `nsh-deep-links`, `nsh-deep-links/rust` and `nsh-deep-links/
 
 ## Try the demo
 
-The demo in `examples/demo` routes a custom-scheme link, a Universal Link and an unclaimed scheme through the memory backend, and lists what it opened. Open it on the web at https://supernsh.github.io/deep-links/, or download a build of the latest `master`:
+The demo in `examples/demo` routes a custom-scheme link and a Universal Link through the memory backend, refuses an unclaimed scheme, and lists what it opened. Open it on the web at https://supernsh.github.io/deep-links/, or download a build of the latest `master`:
 
 | Platform | Download |
 |---|---|

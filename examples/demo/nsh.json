@@ -1,6 +1,6 @@
 {
   "name": "Deep links demo",
-  "id": "dev.supernsh.deep-links.demo",
+  "id": "dev.supernsh.deeplinks.demo",
   "version": "0.1.0",
   "build": 1,
   "entry": "App.tsx",

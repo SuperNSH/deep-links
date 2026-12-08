@@ -3,6 +3,7 @@ import { DeepLinks, DeepLinksError, RouteTable } from "nsh-deep-links";
 import { memoryBackend } from "nsh-deep-links/memory";
 
 const backend = memoryBackend();
+backend.setWebLinkKind("universal");
 const links = new DeepLinks(
   backend,
   RouteTable.fromConfig({
