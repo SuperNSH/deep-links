@@ -91,7 +91,7 @@ async fn launch_app_link() -> Result<Option<String>, DeepLinksError> {
 }
 
 fn read_launch_intent(ptrs: Ptrs) -> Result<Option<String>, DeepLinksError> {
-    // SAFETY: the VM pointer came from ndk-context, which keeps the VM for the process; the
+    // SAFETY: the VM pointer came from ndk-context, which keeps the VM for the process.
     let vm = unsafe { JavaVM::from_raw(ptrs.vm) };
     vm.attach_current_thread(|env| -> Result<Option<String>, DeepLinksError> {
         // SAFETY: ndk-context holds this global reference for the process; it is only borrowed.
