@@ -1,6 +1,6 @@
 {
   "name": "nsh-deep-links tsx",
-  "id": "dev.supernsh.deep-links.tsx",
+  "id": "dev.supernsh.deeplinks.tsx",
   "version": "0.1.0",
   "build": 1,
   "entry": "App.tsx",
