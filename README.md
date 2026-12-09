@@ -49,7 +49,7 @@ Add the crate to `Cargo.toml`:
 
 ```toml
 [dependencies]
-nsh-deep-links = "0.1"
+nsh-deep-links = "0.2"
 ```
 
 ```rust
