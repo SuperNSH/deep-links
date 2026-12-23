@@ -1,5 +1,5 @@
 {
-  "nsh": ">=0.10.1",
+  "nsh": ">=0.11.0",
   "exports": {
     "nsh-deep-links": "tsx/index.ts",
     "nsh-deep-links/rust": "tsx/rust.ts",
