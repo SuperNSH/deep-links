@@ -2,6 +2,7 @@
 .nsh/
 node_modules/
 *.log
+Cargo.lock
 examples/*/Cargo.lock
 examples/*/nsh.lock
 .DS_Store
