@@ -121,9 +121,9 @@ CI runs on every push to `master` and on pull requests:
 - **Format**: `cargo fmt --all -- --check` for the root crate and `examples/rust-app`.
 - **Rust** on Linux, macOS and Windows: Clippy with `-D warnings` over all targets and the test suite for `nsh-deep-links` and `examples/rust-app`.
 - **Package**: `scripts/publish-crates.sh verify` and `scripts/check-nsh-add.sh`, which installs the packaged `.crate` into a fresh TSX app with `nsh add --path` and builds it.
-- **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code.
+- **Cross-check** for iOS, the iOS simulator, Android and wasm: Clippy for each target, which compiles each platform's code. The two iOS targets run in the macOS Rust job.
 - **TypeScript**: `nsh check`, `nsh build` with no warnings, and `nsh test` in `examples/tsx-app`, plus `nsh check` in `examples/demo`.
-- **Demo**, on `master` only (or manual dispatch with `demo: true`): NSH 0.11.0 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds.
+- **Demo**, on `master` only (or manual dispatch with `demo: true`): NSH 0.11.0 is installed with its official installer, `examples/demo` is packaged for macOS, Linux and Windows (x86_64 and arm64), the iOS simulator, Android and web, and the `latest` release is replaced with those nine builds. The six that need no Mac are published first; the Apple ones follow.
 - **Pages**, on `master` only: the demo's web build is deployed to GitHub Pages at https://supernsh.github.io/deep-links/.
 
 No bridge has run on a real device, browser or desktop session in CI: the Apple, Android, Windows, Linux and web link intake stays compile-checked and unit-tested. [docs/parity.md](docs/parity.md) tracks the evidence.

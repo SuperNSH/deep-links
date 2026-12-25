@@ -111,9 +111,9 @@ pass in CI run https://github.com/SuperNSH/deep-links/actions/runs/44376314593; 
 1. The workspace is clean: `cargo fmt --all -- --check` and
    `cargo clippy -p nsh-deep-links --all-targets -- -D warnings` pass on Linux, macOS and
    Windows.
-2. Every bridge compiles for its target: the cross-check job clippy-passes
-   `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-linux-android` and
-   `wasm32-unknown-unknown`.
+2. Every bridge compiles for its target: the macOS rust job clippy-passes
+   `aarch64-apple-ios` and `aarch64-apple-ios-sim`, and the cross-check job
+   `aarch64-linux-android` and `wasm32-unknown-unknown`.
 3. The Rust suite passes: `cargo test -p nsh-deep-links --all-targets`, including one
    integration test per edge case below, named exactly as listed.
 4. The TS suite passes: `nsh check`, `nsh build` with no warning, and `nsh test` in
