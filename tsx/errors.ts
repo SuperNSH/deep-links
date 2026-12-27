@@ -49,16 +49,25 @@ export function deepLinksError(code: DeepLinksErrorCode, detail: string | null =
   return new DeepLinksError(code, detail);
 }
 
+function detailOf(code: DeepLinksErrorCode, message: string): string | null {
+  const prefix = `${MESSAGES[code]} `;
+  return message.startsWith(prefix) ? message.slice(prefix.length) : null;
+}
+
+function named(code: string, message: string): DeepLinksError {
+  if (!KNOWN.has(code)) return deepLinksError("ERR_DEEP_LINKS_BACKEND");
+  const known = code as DeepLinksErrorCode;
+  return deepLinksError(known, detailOf(known, message));
+}
+
 export function asDeepLinksError(error: unknown): DeepLinksError {
   if (error instanceof DeepLinksError) return error;
   const raw = (error ?? {}) as { code?: unknown; message?: unknown };
   const code = typeof raw.code === "string" ? raw.code : "";
   const message = typeof raw.message === "string" ? raw.message : "";
   if (code === "ERR_NSH_HOST_ERROR") {
-    const named = /^(ERR_DEEP_LINKS_[A-Z_]+): /.exec(message)?.[1];
-    return named !== undefined && KNOWN.has(named)
-      ? deepLinksError(named as DeepLinksErrorCode)
-      : deepLinksError("ERR_DEEP_LINKS_BACKEND");
+    const found = /^(ERR_DEEP_LINKS_[A-Z_]+): /.exec(message);
+    return found === null ? named("", "") : named(found[1] ?? "", message.slice(found[0].length));
   }
-  return KNOWN.has(code) ? deepLinksError(code as DeepLinksErrorCode) : deepLinksError("ERR_DEEP_LINKS_BACKEND");
+  return named(code, message);
 }
