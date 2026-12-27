@@ -58,6 +58,10 @@ impl NativeDeepLinks {
         crate::register_web_scheme(&scheme).map_err(into_js)
     }
 
+    pub fn listen_for_address_moves() -> Result<(), JsError> {
+        crate::listen_for_address_moves().map_err(into_js)
+    }
+
     pub fn web_link_kind(&self) -> Option<String> {
         self.backend
             .web_link_kind()

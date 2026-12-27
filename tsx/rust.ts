@@ -13,6 +13,14 @@ export function registerWebScheme(scheme: string): void {
   }
 }
 
+export function listenForAddressMoves(): void {
+  try {
+    NativeDeepLinks.listenForAddressMoves();
+  } catch (error) {
+    throw asDeepLinksError(error);
+  }
+}
+
 export function rustBackend(): DeepLinksBackend {
   return new RustBackend();
 }

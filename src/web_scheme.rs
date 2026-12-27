@@ -18,6 +18,10 @@ pub fn register_web_scheme(scheme: &str) -> Result<(), DeepLinksError> {
     platform::register_web_scheme(scheme)
 }
 
+pub fn listen_for_address_moves() -> Result<(), DeepLinksError> {
+    platform::listen_for_address_moves()
+}
+
 #[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) fn embedded_link(page: String) -> String {
     let link = Url::parse(&page)
@@ -58,6 +62,14 @@ mod tests {
         }
         assert_eq!(
             register_web_scheme("web+shop").unwrap_err().code(),
+            "ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM"
+        );
+    }
+
+    #[test]
+    fn only_a_web_page_listens_for_address_moves() {
+        assert_eq!(
+            listen_for_address_moves().unwrap_err().code(),
             "ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM"
         );
     }

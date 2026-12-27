@@ -26,5 +26,5 @@ export {
   type RouteMatch,
   type ScreenConfig,
 } from "./routes";
-export { registerWebScheme, rustBackend } from "./rust";
+export { listenForAddressMoves, registerWebScheme, rustBackend } from "./rust";
 export { unsupportedBackend } from "./unsupported";

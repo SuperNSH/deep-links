@@ -19,7 +19,7 @@ pub mod unsupported;
     target_os = "android",
     target_os = "linux",
     target_os = "windows",
-    target_arch = "wasm32"
+    all(target_arch = "wasm32", feature = "web")
 ))]
 mod waits;
 #[cfg(target_arch = "wasm32")]
@@ -59,4 +59,12 @@ pub(crate) fn register_web_scheme(scheme: &str) -> Result<(), DeepLinksError> {
             "only a web page registers `{scheme}` while it runs"
         )),
     )
+}
+
+pub(crate) fn listen_for_address_moves() -> Result<(), DeepLinksError> {
+    #[cfg(target_arch = "wasm32")]
+    return web::listen_for_address_moves();
+    #[cfg(not(target_arch = "wasm32"))]
+    Err(DeepLinksError::new(ErrorKind::UnsupportedPlatform)
+        .with_detail("only a web page has address moves"))
 }

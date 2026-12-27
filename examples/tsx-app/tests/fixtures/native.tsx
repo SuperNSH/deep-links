@@ -1,5 +1,5 @@
 import { mount, signal, Text, View } from "nsh";
-import { DeepLinks, DeepLinksError, type Link, registerWebScheme, RouteTable } from "nsh-deep-links";
+import { DeepLinks, DeepLinksError, type Link, listenForAddressMoves, registerWebScheme, RouteTable } from "nsh-deep-links";
 
 const routes = RouteTable.fromConfig({
   prefixes: ["https://example.com", "myapp://"],
@@ -14,6 +14,7 @@ const second = signal("second -");
 const early = signal("early -");
 const brief = signal("brief -");
 const web = signal("web -");
+const moves = signal("moves -");
 
 function codeOf(error: unknown): string {
   return error instanceof DeepLinksError ? error.code : String(error);
@@ -31,6 +32,14 @@ function register(): void {
     registerWebScheme("myapp");
   } catch (error) {
     web.set(`web ${codeOf(error)} ${error instanceof DeepLinksError ? error.detail : ""}`);
+  }
+}
+
+function listen(): void {
+  try {
+    listenForAddressMoves();
+  } catch (error) {
+    moves.set(`moves ${codeOf(error)}`);
   }
 }
 
@@ -55,11 +64,13 @@ function App() {
       <Text class="text-foreground">{early()}</Text>
       <Text class="text-foreground">{brief()}</Text>
       <Text class="text-foreground">{web()}</Text>
+      <Text class="text-foreground">{moves()}</Text>
       <Button id="next" onPress={() => show("next", next, links.next())} />
       <Button id="second" onPress={() => show("second", second, other.next())} />
       <Button id="early" onPress={stopAtOnce} />
       <Button id="brief" onPress={() => show("brief", brief, links.nextWithin(50))} />
       <Button id="web" onPress={register} />
+      <Button id="moves" onPress={listen} />
     </View>
   );
 }

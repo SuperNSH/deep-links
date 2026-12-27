@@ -45,7 +45,7 @@ async function listen(): Promise<void> {
     } catch (error) {
       const code = codeOf(error);
       status.set(code);
-      if (code === "ERR_DEEP_LINKS_BUSY" || code === "ERR_DEEP_LINKS_CANCELLED" || code === "ERR_DEEP_LINKS_BACKEND") {
+      if (code === "ERR_DEEP_LINKS_BUSY" || code === "ERR_DEEP_LINKS_CANCELLED" || code === "ERR_DEEP_LINKS_BACKEND" || code === "ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM") {
         return;
       }
     }

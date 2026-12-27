@@ -18,6 +18,9 @@ resolver = "3"
 name = "nsh_deep_links"
 path = "src/lib.rs"
 
+[features]
+web = ["dep:js-sys", "dep:wasm-bindgen"]
+
 [dependencies]
 nsh-core = "0.11.1"
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "sync", "time"] }
@@ -26,8 +29,8 @@ url = "2.5"
 regex = { version = "1.11", default-features = false, features = ["std", "unicode-perl"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
-wasm-bindgen = "0.2"
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
 
 [dev-dependencies]
 nsh-engine = { version = "0.11.1", default-features = false }

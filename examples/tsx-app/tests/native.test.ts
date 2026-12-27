@@ -43,3 +43,9 @@ test("a_native_refusal_keeps_its_detail", async () => {
   await running.press("id:web");
   await running.waitFor("text:web ERR_DEEP_LINKS_INVALID_ARGUMENT a web scheme is `web+` and then lowercase letters");
 });
+
+test("only_a_web_page_listens_for_address_moves", async () => {
+  const running = await app();
+  await running.press("id:moves");
+  await running.waitFor("text:moves ERR_DEEP_LINKS_UNSUPPORTED_PLATFORM");
+});
