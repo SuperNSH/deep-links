@@ -289,9 +289,14 @@ impl RouteTable {
     fn match_parts(&self, path: &str, query: Option<&str>) -> Result<RouteMatch, DeepLinksError> {
         let mut segments = Vec::new();
         for raw in path.split('/').filter(|segment| !segment.is_empty()) {
-            segments.push(decode(raw).ok_or_else(|| {
+            let segment = decode(raw).ok_or_else(|| {
                 no_route("a path segment has a percent-escape that does not decode")
-            })?);
+            })?;
+            if segment == "." || segment == ".." {
+                return Err(DeepLinksError::new(ErrorKind::InvalidUrl)
+                    .with_detail("a link's path has no `.` or `..` segments"));
+            }
+            segments.push(segment);
         }
         for route in &self.routes {
             let mut found = BTreeMap::new();
@@ -521,7 +526,7 @@ fn parse_pattern(pattern: &str) -> Result<Vec<Part>, DeepLinksError> {
         let mut regex = None;
         if i < chars.len() && chars[i] == '(' {
             let (source, end) = regex_source(&chars, i).ok_or_else(|| bad("an unclosed `(`"))?;
-            let compiled = Regex::new(&format!("^(?:{source})$"))
+            let compiled = Regex::new(&format!("^(?:{})$", as_in_javascript(&source)))
                 .map_err(|_| bad(&format!("`{source}` is not a regex")))?;
             regex = Some(compiled);
             i = end;
@@ -581,6 +586,39 @@ fn regex_source(chars: &[char], open: usize) -> Option<(String, usize)> {
     None
 }
 
+// why: the TSX half matches with a JavaScript `u` regex, whose classes are not Rust's
+fn as_in_javascript(source: &str) -> String {
+    const SPACES: &str = r"\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
+    let mut out = String::new();
+    let mut class = false;
+    let mut chars = source.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some('d') => out.push_str("[0-9]"),
+                Some('D') => out.push_str("[^0-9]"),
+                Some('w') => out.push_str("[A-Za-z0-9_]"),
+                Some('W') => out.push_str("[^A-Za-z0-9_]"),
+                Some('s') => out.push_str(&format!("[{SPACES}]")),
+                Some('S') => out.push_str(&format!("[^{SPACES}]")),
+                Some('b') if class => out.push_str(r"\x08"),
+                Some('b') => out.push_str(r"(?-u:\b)"),
+                Some('B') => out.push_str(r"(?-u:\B)"),
+                other => {
+                    out.push(c);
+                    out.extend(other);
+                }
+            },
+            '.' if !class => out.push_str(r"[^\n\r\u{2028}\u{2029}]"),
+            _ => {
+                class = c == '[' || (class && c != ']');
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
 fn walk(parts: &[Part], segments: &[String], params: &mut BTreeMap<String, String>) -> bool {
     let Some((part, rest)) = parts.split_first() else {
         return segments.is_empty();
@@ -624,8 +662,11 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     for pair in query.split('&').filter(|pair| !pair.is_empty()) {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let key = decode(key).unwrap_or_else(|| key.to_owned());
-        let value = decode(value).unwrap_or_else(|| value.to_owned());
+        let form = |text: &str| {
+            let text = text.replace('+', " ");
+            decode(&text).unwrap_or(text)
+        };
+        let (key, value) = (form(key), form(value));
         pairs.retain(|(k, _)| *k != key);
         pairs.push((key, value));
     }
@@ -654,6 +695,15 @@ fn decode(text: &str) -> Option<String> {
 
 fn is_web(scheme: &str) -> bool {
     scheme == "http" || scheme == "https"
+}
+
+fn without_default_port<'a>(scheme: &str, authority: &'a str) -> &'a str {
+    let port = match scheme {
+        "https" => ":443",
+        "http" => ":80",
+        _ => return authority,
+    };
+    authority.strip_suffix(port).unwrap_or(authority)
 }
 
 fn split_prefix(prefix: &str) -> Result<Prefix, DeepLinksError> {
@@ -702,7 +752,7 @@ fn split_prefix(prefix: &str) -> Result<Prefix, DeepLinksError> {
     }
     let mut labels = Vec::new();
     if !host.is_empty() {
-        for label in host.split('.') {
+        for label in without_default_port(&scheme, host).split('.') {
             match label {
                 "*" => labels.push(Label::Any),
                 "" => return Err(invalid(format!("`{prefix}`: a host label is not empty"))),
@@ -750,7 +800,8 @@ fn strip_prefix(prefix: &Prefix, head: &str) -> Option<usize> {
     if !prefix.labels.is_empty() {
         let rest = &head[at..];
         let end = rest.find('/').unwrap_or(rest.len());
-        if match_labels(&prefix.labels, &rest[..end]) != Some(end) {
+        let host = without_default_port(&prefix.scheme, &rest[..end]);
+        if match_labels(&prefix.labels, host) != Some(host.len()) {
             return None;
         }
         at += end;

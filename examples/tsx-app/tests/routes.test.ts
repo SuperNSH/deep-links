@@ -113,3 +113,41 @@ test("a_reserved_scheme_in_a_claim_is_rejected_as_disallowed", () => {
   const fine = RouteTable.fromConfig({ prefixes: ["MyApp://", "https://example.com", "myapp://deep"] });
   expect(fine.claimedSchemes()).toEqual(["myapp"]);
 });
+
+test("a_plus_in_a_query_is_a_space", () => {
+  const routes = RouteTable.fromConfig({ prefixes: ["myapp://"], screens: { Search: "search" } });
+  const found = routes.matchUrl("myapp://search?q=red+shoes%2Bsocks&a+b=1");
+  expect(found.params.q).toBe("red shoes+socks");
+  expect(found.params["a b"]).toBe("1");
+});
+
+test("a_regex_class_means_what_it_means_in_javascript", () => {
+  const routes = RouteTable.fromConfig({
+    prefixes: ["myapp://"],
+    screens: { Numbered: "files/:id(\\d+)", Name: "files/:name" },
+  });
+  expect(routes.matchUrl("myapp://files/42").screen).toBe("Numbered");
+  expect(routes.matchUrl("myapp://files/%D9%A4%D9%A2").screen).toBe("Name");
+});
+
+test("a_default_port_is_the_host_without_one", () => {
+  const routes = RouteTable.fromConfig({
+    prefixes: ["https://example.com", "https://other.example:443"],
+    screens: { Order: "orders/:id" },
+  });
+  for (const url of ["https://example.com:443/orders/7", "https://other.example/orders/7"]) {
+    expect(routes.matchUrl(url).screen).toBe("Order");
+  }
+  expect(thrown(() => routes.matchUrl("https://example.com:8443/orders/7"))).toBe("ERR_DEEP_LINKS_NO_ROUTE");
+});
+
+test("a_dot_segment_in_a_link_is_refused", () => {
+  const routes = RouteTable.fromConfig({
+    prefixes: ["myapp://"],
+    screens: { File: "files/:name", Anything: "*" },
+  });
+  for (const url of ["myapp://files/..", "myapp://files/%2E%2E", "myapp://./files"]) {
+    expect(thrown(() => routes.matchUrl(url))).toBe("ERR_DEEP_LINKS_INVALID_URL");
+  }
+  expect(routes.matchUrl("myapp://files/...").screen).toBe("File");
+});
