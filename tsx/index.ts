@@ -6,6 +6,11 @@ export {
   assetlinksJson,
   validateAppleAppSiteAssociation,
   validateAssetlinks,
+  validateWindowsAppWebLink,
+  windowsAppUriHandlerExtension,
+  windowsAppWebLink,
+  windowsAppWebLinkFiles,
+  type WindowsAppWebLinkOptions,
 } from "./association";
 export { type DeepLinksBackend } from "./backend";
 export { MAX_PENDING, MAX_URL_LEN } from "./core";

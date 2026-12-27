@@ -6,6 +6,7 @@ use crate::error::{DeepLinksError, ErrorKind};
 const HANDLE_ALL_URLS: &str = "delegate_permission/common.handle_all_urls";
 const ASSETLINKS_PATH: &str = ".well-known/assetlinks.json";
 const APPLE_PATH: &str = ".well-known/apple-app-site-association";
+const WINDOWS_PATH: &str = ".well-known/windows-app-web-link";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssociationFile {
@@ -236,6 +237,148 @@ pub fn validate_apple_app_site_association(text: &str, app_id: &str) -> Result<(
         )));
     }
     Ok(())
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WindowsAppWebLinkOptions<'a> {
+    pub paths: &'a [&'a str],
+    pub exclude_paths: &'a [&'a str],
+    pub allow_subdomains: bool,
+}
+
+pub fn windows_app_web_link(
+    package_family_names: &[&str],
+    options: &WindowsAppWebLinkOptions<'_>,
+) -> Result<String, DeepLinksError> {
+    if package_family_names.is_empty() {
+        return Err(bad(
+            "at least one package family name is needed: Name_publisherid",
+        ));
+    }
+    for name in package_family_names {
+        if !package_family_name_is_valid(name) {
+            return Err(bad(format!(
+                "`{name}` is not a package family name: a package name, `_`, the 13-character publisher ID"
+            )));
+        }
+    }
+    let paths = if options.paths.is_empty() {
+        &["*"]
+    } else {
+        options.paths
+    };
+    for path in paths.iter().chain(options.exclude_paths) {
+        if !windows_path_is_valid(path) {
+            return Err(bad(format!(
+                "`{path}` is not a path: `*`, or `/` and no whitespace"
+            )));
+        }
+    }
+    let entries: Vec<JsonValue> = package_family_names
+        .iter()
+        .map(|name| {
+            let mut entry = serde_json::Map::new();
+            if options.allow_subdomains {
+                entry.insert("allowSubdomains".to_owned(), json!(true));
+            }
+            if !options.exclude_paths.is_empty() {
+                entry.insert("excludePaths".to_owned(), json!(options.exclude_paths));
+            }
+            entry.insert("packageFamilyName".to_owned(), json!(name));
+            entry.insert("paths".to_owned(), json!(paths));
+            JsonValue::Object(entry)
+        })
+        .collect();
+    pretty(&JsonValue::Array(entries))
+}
+
+pub fn windows_app_web_link_files(
+    hosts: &[&str],
+    package_family_names: &[&str],
+    options: &WindowsAppWebLinkOptions<'_>,
+) -> Result<Vec<AssociationFile>, DeepLinksError> {
+    let body = windows_app_web_link(package_family_names, options)?;
+    files(hosts, WINDOWS_PATH, &body)
+}
+
+pub fn validate_windows_app_web_link(
+    text: &str,
+    package_family_name: &str,
+) -> Result<(), DeepLinksError> {
+    if !package_family_name_is_valid(package_family_name) {
+        return Err(bad(format!(
+            "`{package_family_name}` is not a package family name"
+        )));
+    }
+    let file = parse(text)?;
+    let entries = file.as_array().ok_or_else(|| {
+        invalid("the file is a list: [{ \"packageFamilyName\": ..., \"paths\": [...] }]")
+    })?;
+    let mut names_it = false;
+    for entry in entries {
+        let fields = entry
+            .as_object()
+            .ok_or_else(|| invalid("an entry is an object"))?;
+        let named = fields
+            .get("packageFamilyName")
+            .and_then(JsonValue::as_str)
+            .ok_or_else(|| invalid("an entry has a \"packageFamilyName\" string"))?;
+        for key in ["paths", "excludePaths"] {
+            let Some(paths) = fields.get(key) else {
+                continue;
+            };
+            let valid = paths.as_array().is_some_and(|paths| {
+                paths
+                    .iter()
+                    .all(|path| path.as_str().is_some_and(|path| !path.is_empty()))
+            });
+            if !valid {
+                return Err(invalid(format!(
+                    "\"{key}\" is an array of non-empty strings"
+                )));
+            }
+        }
+        names_it |= named == package_family_name;
+    }
+    if !names_it {
+        return Err(invalid(format!(
+            "no entry lists `{package_family_name}`: the file is for another package"
+        )));
+    }
+    Ok(())
+}
+
+pub fn windows_app_uri_handler_extension(hosts: &[&str]) -> Result<String, DeepLinksError> {
+    let plain: Vec<&str> = hosts
+        .iter()
+        .map(|host| host.strip_prefix("*.").unwrap_or(host))
+        .collect();
+    files(&plain, WINDOWS_PATH, "")?;
+    let lines: String = hosts
+        .iter()
+        .map(|host| format!("    <uap3:Host Name=\"{}\" />\n", host.to_ascii_lowercase()))
+        .collect();
+    Ok(format!(
+        "<uap3:Extension Category=\"windows.appUriHandler\">\n  <uap3:AppUriHandler>\n{lines}  </uap3:AppUriHandler>\n</uap3:Extension>"
+    ))
+}
+
+fn windows_path_is_valid(path: &str) -> bool {
+    (path == "*" || path.starts_with('/')) && !path.contains(char::is_whitespace)
+}
+
+fn package_family_name_is_valid(name: &str) -> bool {
+    let Some((package, publisher)) = name.rsplit_once('_') else {
+        return false;
+    };
+    (3..=50).contains(&package.len())
+        && package
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && publisher.len() == 13
+        && publisher
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b.is_ascii_lowercase() && !b"ilou".contains(&b)))
 }
 
 fn files(hosts: &[&str], path: &str, body: &str) -> Result<Vec<AssociationFile>, DeepLinksError> {

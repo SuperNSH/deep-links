@@ -6,6 +6,10 @@ import {
   assetlinksJson,
   validateAppleAppSiteAssociation,
   validateAssetlinks,
+  validateWindowsAppWebLink,
+  windowsAppUriHandlerExtension,
+  windowsAppWebLink,
+  windowsAppWebLinkFiles,
 } from "nsh-deep-links";
 import { thrown } from "./helpers";
 
@@ -106,4 +110,62 @@ test("association_validation_is_offline_and_never_fetches", () => {
     globalThis.fetch = realFetch;
   }
   expect(fetched).toBe(0);
+});
+
+const FAMILY = "SuperNSH.Shop_8wekyb3d8bbwe";
+
+test("a_windows_app_web_link_file_is_built_and_read_back", () => {
+  const files = windowsAppWebLinkFiles(["Shop.Example.com"], [FAMILY]);
+  expect(files[0]?.url).toBe("https://shop.example.com/.well-known/windows-app-web-link");
+  expect(files[0]?.body).toBe(`[
+  {
+    "packageFamilyName": "SuperNSH.Shop_8wekyb3d8bbwe",
+    "paths": [
+      "*"
+    ]
+  }
+]`);
+  validateWindowsAppWebLink(files[0]?.body ?? "", FAMILY);
+  const narrowed = windowsAppWebLink([FAMILY], {
+    paths: ["/orders/*"],
+    excludePaths: ["/orders/secret"],
+    allowSubdomains: true,
+  });
+  for (const part of ['"allowSubdomains": true', '"/orders/*"', '"/orders/secret"']) {
+    expect(narrowed).toContain(part);
+  }
+});
+
+test("a_windows_app_web_link_for_another_package_is_invalid", () => {
+  const body = windowsAppWebLink([FAMILY]);
+  expect(thrown(() => validateWindowsAppWebLink(body, "SuperNSH.Other_8wekyb3d8bbwe"))).toBe(
+    "ERR_DEEP_LINKS_ASSOCIATION_INVALID",
+  );
+  for (const cached of [
+    "",
+    "{}",
+    "[1]",
+    '[{"paths": []}]',
+    '[{"packageFamilyName": "SuperNSH.Shop_8wekyb3d8bbwe", "paths": [1]}]',
+  ]) {
+    expect(thrown(() => validateWindowsAppWebLink(cached, FAMILY))).toBe("ERR_DEEP_LINKS_ASSOCIATION_INVALID");
+  }
+  for (const name of ["", "Shop", "Shop_tooshort", "a_8wekyb3d8bbwe", "Shop_8wekyb3d8bbwi"]) {
+    expect(thrown(() => windowsAppWebLink([name]))).toBe("ERR_DEEP_LINKS_INVALID_ARGUMENT");
+  }
+  expect(thrown(() => windowsAppWebLink([FAMILY], { paths: ["orders"] }))).toBe("ERR_DEEP_LINKS_INVALID_ARGUMENT");
+});
+
+test("the_windows_manifest_extension_names_each_host", () => {
+  expect(windowsAppUriHandlerExtension(["Example.com", "*.Example.org"])).toBe(
+    `<uap3:Extension Category="windows.appUriHandler">
+  <uap3:AppUriHandler>
+    <uap3:Host Name="example.com" />
+    <uap3:Host Name="*.example.org" />
+  </uap3:AppUriHandler>
+</uap3:Extension>`,
+  );
+  for (const hosts of [[], ['exa"mple.com'], ["https://example.com"]]) {
+    expect(thrown(() => windowsAppUriHandlerExtension(hosts))).toBe("ERR_DEEP_LINKS_INVALID_ARGUMENT");
+  }
 });
