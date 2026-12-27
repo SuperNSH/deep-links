@@ -5,6 +5,8 @@
   "build": 1,
   "entry": "App.tsx",
   "capabilities": {},
+  "schemes": ["myapp"],
+  "links": [{ "host": "example.com" }],
   "dependencies": {
     "nsh-deep-links": { "path": "../.." }
   }

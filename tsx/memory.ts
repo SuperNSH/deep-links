@@ -45,6 +45,7 @@ export function memoryBackend(): MemoryDeepLinks {
       return initial;
     },
     nextUrl: () => {
+      if (waiter !== null) return Promise.reject(deepLinksError("ERR_DEEP_LINKS_BUSY"));
       resolving = null;
       if (nextError !== null) {
         const error = nextError;

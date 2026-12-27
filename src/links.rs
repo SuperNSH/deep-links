@@ -3,7 +3,12 @@ use std::{
     time::Duration,
 };
 
-use nsh_core::url_scheme::{MAX_URL_LEN, check_url};
+#[cfg(not(target_arch = "wasm32"))]
+use nsh_core::element::try_global;
+use nsh_core::{
+    element::timer,
+    url_scheme::{MAX_URL_LEN, check_url},
+};
 use tokio::sync::OnceCell;
 use url::Url;
 
@@ -20,6 +25,7 @@ pub enum LinkKind {
     App,
     Custom,
     Web,
+    AppUri,
 }
 
 impl LinkKind {
@@ -29,6 +35,7 @@ impl LinkKind {
             LinkKind::App => "app",
             LinkKind::Custom => "custom",
             LinkKind::Web => "web",
+            LinkKind::AppUri => "app-uri",
         }
     }
 
@@ -38,6 +45,7 @@ impl LinkKind {
             "app" => Some(LinkKind::App),
             "custom" => Some(LinkKind::Custom),
             "web" => Some(LinkKind::Web),
+            "app-uri" => Some(LinkKind::AppUri),
             _ => None,
         }
     }
@@ -48,6 +56,22 @@ pub struct Link {
     pub url: String,
     pub kind: LinkKind,
     pub route: RouteMatch,
+}
+
+const SETTLE: Duration = Duration::from_secs(1);
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default, Clone)]
+struct Engine;
+
+async fn sleep(delay: Duration) {
+    // why: NSH's timer rounds a paused tokio clock up, and only an engine's thread needs it
+    #[cfg(not(target_arch = "wasm32"))]
+    if try_global::<Engine>().is_none() {
+        tokio::time::sleep(delay).await;
+        return;
+    }
+    timer(delay).await;
 }
 
 #[derive(Default)]
@@ -147,18 +171,25 @@ impl DeepLinks {
             shared: Arc::clone(&self.shared),
             armed: true,
         };
+        let mut next = self.shared.backend.next_url();
+        if self.shared.gate().stopped {
+            self.shared.backend.cancel_wait();
+        }
         let raw = match deadline {
-            #[cfg(not(target_arch = "wasm32"))]
-            Some(deadline) => {
-                tokio::select! {
-                    raw = self.shared.backend.next_url() => raw,
-                    _ = tokio::time::sleep(deadline) => {
-                        self.shared.backend.cancel_wait();
-                        Err(DeepLinksError::new(ErrorKind::Timeout))
-                    }
+            None => next.await,
+            Some(deadline) => tokio::select! {
+                biased;
+                raw = &mut next => raw,
+                () = sleep(deadline) => {
+                    self.shared.backend.cancel_wait();
+                    let late = tokio::select! {
+                        biased;
+                        raw = &mut next => raw.ok(),
+                        () = sleep(SETTLE) => None,
+                    };
+                    late.ok_or_else(|| DeepLinksError::new(ErrorKind::Timeout))
                 }
-            }
-            _ => self.shared.backend.next_url().await,
+            },
         };
         owner.armed = false;
         self.shared.gate().busy = false;
@@ -288,6 +319,7 @@ mod tests {
             LinkKind::App,
             LinkKind::Custom,
             LinkKind::Web,
+            LinkKind::AppUri,
         ] {
             assert_eq!(LinkKind::from_name(kind.as_str()), Some(kind));
         }

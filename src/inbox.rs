@@ -76,6 +76,11 @@ impl Inbox {
 
     pub(crate) fn next_url(&self) -> BackendFuture<'static, Result<String, DeepLinksError>> {
         let mut state = self.lock();
+        if state.waiting.as_ref().is_some_and(|w| !w.is_closed()) {
+            return Box::pin(std::future::ready(Err(DeepLinksError::new(
+                ErrorKind::Busy,
+            ))));
+        }
         state.resolving = None;
         if let Some(error) = state.next_error.take() {
             return Box::pin(std::future::ready(Err(error)));
