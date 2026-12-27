@@ -41,12 +41,20 @@ async function seen(want) {
   throw new Error(`missing: ${want}\n${lines.join("\n")}`);
 }
 
-async function once(want) {
-  await seen(want);
-  await sleep(3000);
-  const count = lines.filter((line) => line.endsWith(`NSH_LINKS_E2E ${want}`)).length;
-  if (count !== 1) throw new Error(`delivered ${count} times: ${want}\n${lines.join("\n")}`);
+function count(want) {
+  return lines.filter((line) => line.endsWith(`NSH_LINKS_E2E ${want}`)).length;
 }
+
+async function times(want, expected) {
+  for (let i = 0; i < 240 && count(want) < expected; i++) await sleep(500);
+  await sleep(3000);
+  if (count(want) !== expected) {
+    throw new Error(`delivered ${count(want)} times, not ${expected}: ${want}\n${lines.join("\n")}`);
+  }
+  console.log(`ok: ${expected} x ${want}`);
+}
+
+const once = (want) => times(want, 1);
 
 try {
   const socket = new WebSocket(await debuggerUrl());
@@ -82,13 +90,30 @@ try {
   await sleep(1000);
   await send("Runtime.evaluate", { expression: 'location.hash = "#one"' });
   await once(`next web ${origin}/#one`);
+  await once(`own ${origin}/#one`);
   await send("Runtime.evaluate", { expression: 'location.hash = "#two"' });
   await once(`next web ${origin}/#two`);
+  await once(`own ${origin}/#two`);
+  await send("Runtime.evaluate", { expression: 'history.pushState(null, "", "#pushed")' });
+  await sleep(1000);
+  await send("Runtime.evaluate", { expression: "history.back()" });
+  await times(`next web ${origin}/#two`, 2);
+
+  lines.length = 0;
+  await send("Page.navigate", { url: `${origin}/?moves=off` });
+  await seen(`initial web ${origin}/?moves=off`);
+  await seen("listening");
+  await sleep(1000);
+  await send("Runtime.evaluate", { expression: 'location.hash = "#three"' });
+  await once(`own ${origin}/?moves=off#three`);
+  if (lines.some((line) => line.includes("NSH_LINKS_E2E next "))) {
+    throw new Error(`an address move came without being asked for\n${lines.join("\n")}`);
+  }
 
   lines.length = 0;
   await send("Page.navigate", { url: `${origin}/?nsh-deep-link=web%2Bshop%3A%2F%2Forders%2F7` });
   await once("initial custom web+shop://orders/7");
-  console.log("web: the page address, two address moves and a web+ link arrived once each");
+  console.log("web: address moves arrived once each when asked for, and the app's own listener kept hearing them");
 } finally {
   chrome.kill();
 }

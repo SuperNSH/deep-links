@@ -1,5 +1,5 @@
-import { mount, signal, Text, View } from "nsh";
-import { DeepLinks, DeepLinksError, type Link, RouteTable } from "nsh-deep-links";
+import { mount, signal, Text, UrlScheme, View } from "nsh";
+import { DeepLinks, DeepLinksError, type Link, listenForAddressMoves, RouteTable } from "nsh-deep-links";
 
 const links = DeepLinks.platform(
   RouteTable.fromConfig({
@@ -25,7 +25,17 @@ function codeOf(error: unknown): string {
   return error instanceof DeepLinksError ? error.code : String(error);
 }
 
+function listenForMoves(): void {
+  if (UrlScheme.url()?.includes("moves=off") === true) return;
+  try {
+    listenForAddressMoves();
+  } catch (error) {
+    say(`moves ${codeOf(error)}`);
+  }
+}
+
 async function run(): Promise<void> {
+  listenForMoves();
   try {
     const first = await links.initial();
     say(`initial ${first === null ? "-" : describe(first)}`);
@@ -43,6 +53,7 @@ async function run(): Promise<void> {
   }
 }
 
+UrlScheme.on("change", (change) => say(`own ${change.url}`));
 run();
 
 mount(() => (

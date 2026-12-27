@@ -8,6 +8,6 @@
   "links": [{ "host": "example.com" }],
   "capabilities": {},
   "dependencies": {
-    "nsh-deep-links": { "path": "../.." }
+    "nsh-deep-links": { "path": "../..", "features": ["web"] }
   }
 }
