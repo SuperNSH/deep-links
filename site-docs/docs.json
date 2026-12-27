@@ -1,0 +1,122 @@
+{
+  "$schema": "https://supernsh.dev/schemas/site-docs.v1.json",
+  "slug": "deep-links",
+  "name": "nsh-deep-links",
+  "shortName": "Deep Links",
+  "tagline": "Check incoming links and route them to screens in Native Shell Rust and TSX apps.",
+  "surface": "Rust + TSX",
+  "install": {
+    "tsx": "nsh add nsh-deep-links",
+    "rust": "cargo add nsh-deep-links serde_json"
+  },
+  "targets": [
+    "macOS",
+    "iOS",
+    "Android",
+    "Windows",
+    "Linux",
+    "Web"
+  ],
+  "features": [
+    {
+      "title": "Typed route tables",
+      "body": "Patterns map a link to a screen name, with parameters parsed as string, number, integer or boolean."
+    },
+    {
+      "title": "Every link is checked",
+      "body": "A scheme or host your prefixes do not list is refused with a stable ERR_DEEP_LINKS code."
+    },
+    {
+      "title": "One wait at a time",
+      "body": "next resolves one link per call. A second wait fails with ERR_DEEP_LINKS_BUSY."
+    },
+    {
+      "title": "Hold a link until sign-in",
+      "body": "pending holds one link for your app to claim later."
+    },
+    {
+      "title": "Association files",
+      "body": "Build and validate assetlinks.json and apple-app-site-association."
+    },
+    {
+      "title": "Test doubles included",
+      "body": "TSX ships memoryBackend at nsh-deep-links/memory, and the crate exports FakeBackend."
+    }
+  ],
+  "examples": [
+    {
+      "label": "TSX",
+      "file": "snippets/hero.tsx",
+      "displayFile": "src/screens/links.tsx",
+      "lang": "typescript"
+    },
+    {
+      "label": "Rust",
+      "file": "snippets/hero.rs",
+      "displayFile": "src/links/launch.rs",
+      "lang": "rust"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "items": [
+        {
+          "slug": "overview",
+          "file": "overview.md",
+          "title": "Overview & Installation",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Guides",
+      "tab": "guides",
+      "items": [
+        {
+          "slug": "guides/handling-links",
+          "file": "guides/handling-links.md",
+          "title": "Handling Links",
+          "lang": "both"
+        },
+        {
+          "slug": "guides/routes",
+          "file": "guides/routes.md",
+          "title": "Route Tables",
+          "lang": "both"
+        },
+        {
+          "slug": "guides/website-association",
+          "file": "guides/website-association.md",
+          "title": "Website Association",
+          "lang": "both"
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "items": [
+        {
+          "slug": "examples/basic",
+          "file": "examples/basic.md",
+          "title": "Try a Link",
+          "lang": "tsx"
+        }
+      ]
+    },
+    {
+      "label": "API Reference",
+      "tab": "api",
+      "items": [
+        {
+          "slug": "api/rust-and-tsx",
+          "file": "api/rust-and-tsx.md",
+          "title": "Rust & TSX API",
+          "lang": "both"
+        }
+      ]
+    }
+  ]
+}
