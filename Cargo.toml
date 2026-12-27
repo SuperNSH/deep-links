@@ -11,7 +11,7 @@ keywords = ["nshm", "nsh", "deep-links", "universal-links", "app-links"]
 include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/src/**", "/tsx/**"]
 
 [workspace]
-exclude = ["examples"]
+exclude = ["examples", "tools"]
 resolver = "3"
 
 [lib]

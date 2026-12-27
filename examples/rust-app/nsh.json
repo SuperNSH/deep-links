@@ -3,6 +3,7 @@
   "id": "dev.supernsh.deeplinks.rust",
   "version": "0.1.0",
   "build": 1,
+  "schemes": ["myapp"],
   "rust": ".",
   "root": "App"
 }

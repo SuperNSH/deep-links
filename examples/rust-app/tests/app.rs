@@ -1,7 +1,8 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use nsh_core::prelude::*;
-use nsh_deep_links::{DeepLinks, FakeBackend, RouteTable};
+use nsh_core::url_scheme::AppLinks;
+use nsh_deep_links::{DeepLinks, RouteTable};
 use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_testing::Headless;
 
@@ -24,25 +25,22 @@ fn routes() -> RouteTable {
 
 #[component]
 pub fn TestApp() -> impl IntoElement {
-    let fake = FakeBackend::new();
-    rust_app::screen(
-        fake.clone(),
-        DeepLinks::with_backend(Arc::new(fake), routes()),
-    )
+    rust_app::screen(DeepLinks::platform(routes()))
 }
 
 #[test]
-fn routes_and_delivers_a_link_with_the_fake_backend() -> Result<(), String> {
+fn routes_and_delivers_a_link_the_system_hands_the_app() -> Result<(), String> {
+    let claimed = AppLinks::from_json(&serde_json::json!({ "schemes": ["myapp"] }));
     let config = EngineConfig {
         clock: Clock::manual(std::time::SystemTime::UNIX_EPOCH),
-        ..EngineConfig::new(Root::of::<TestApp>())
+        ..EngineConfig::new(Root::of::<TestApp>().links(claimed))
     };
     let mut app = Headless::start(config).map_err(|e| format!("the engine did not start: {e}"))?;
     app.wait_for("ready")?;
 
     app.press("id:next").map_err(|e| e.to_string())?;
     app.wait_for("waiting")?;
-    app.press("id:deliver").map_err(|e| e.to_string())?;
+    app.open_with_url("myapp://orders/42")?;
     app.wait_for("custom Order {\"id\":42}")?;
     Ok(())
 }

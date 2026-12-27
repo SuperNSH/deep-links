@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "build": 1,
   "entry": "App.tsx",
+  "schemes": ["deeplinks-demo"],
+  "links": [{ "host": "example.com" }],
   "capabilities": {},
   "dependencies": {
     "nsh-deep-links": { "path": "../.." }
