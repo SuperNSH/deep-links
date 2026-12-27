@@ -400,6 +400,19 @@ jobs:
         run: |
           irm https://nsh.dev/install.ps1 | iex
           "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      # why: NSH's iOS package builds NSH's own crates from source.
+      - name: Build NSH's crates from the NSH source for the iOS package
+        if: matrix.target == 'ios-simulator'
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --branch "$NSH_VERSION" https://github.com/longbridge/nsh "$RUNNER_TEMP/nsh-src"
+          mkdir -p examples/demo/.cargo
+          {
+            echo "[patch.crates-io]"
+            for crate in "$RUNNER_TEMP"/nsh-src/crates/nsh-*; do
+              echo "$(basename "$crate") = { path = \"$crate\" }"
+            done
+          } > examples/demo/.cargo/config.toml
       # why: kache saves even when a job fails, and GitHub never replaces a saved cache, so it starts after installs.
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
