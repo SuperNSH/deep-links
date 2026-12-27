@@ -291,8 +291,3 @@ test("a_second_instance_on_one_backend_is_busy_and_the_first_keeps_its_wait", as
   backend.deliver("myapp://chat/jane");
   expect((await first).route.screen).toBe("Chat");
 });
-
-test("a_windows_web_link_has_its_own_kind", async () => {
-  const { backend, links } = setup("app-uri");
-  expect((await delivered(backend, links, "https://example.com/chat/jane")).kind).toBe("app-uri");
-});

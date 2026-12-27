@@ -1,10 +1,9 @@
 use nsh_deep_links::{
     DeepLinksError,
     association::{
-        AssociationFile, WindowsAppWebLinkOptions, apple_app_site_association,
-        apple_app_site_association_files, assetlinks_files, assetlinks_json,
-        validate_apple_app_site_association, validate_assetlinks, validate_windows_app_web_link,
-        windows_app_uri_handler_extension, windows_app_web_link, windows_app_web_link_files,
+        AssociationFile, apple_app_site_association, apple_app_site_association_files,
+        assetlinks_files, assetlinks_json, validate_apple_app_site_association,
+        validate_assetlinks,
     },
 };
 
@@ -174,125 +173,4 @@ fn association_validation_is_offline_and_never_fetches() {
         &[],
     ));
     assert!(checked_apple(&apple[0].body, APP_ID).is_ok());
-}
-
-const FAMILY: &str = "SuperNSH.Shop_8wekyb3d8bbwe";
-
-#[test]
-fn a_windows_app_web_link_file_is_built_and_read_back() {
-    let files = ok(windows_app_web_link_files(
-        &["Shop.Example.com"],
-        &[FAMILY],
-        &WindowsAppWebLinkOptions::default(),
-    ));
-    assert_eq!(
-        files[0].url,
-        "https://shop.example.com/.well-known/windows-app-web-link"
-    );
-    assert_eq!(
-        files[0].body,
-        r#"[
-  {
-    "packageFamilyName": "SuperNSH.Shop_8wekyb3d8bbwe",
-    "paths": [
-      "*"
-    ]
-  }
-]"#
-    );
-    assert!(validate_windows_app_web_link(&files[0].body, FAMILY).is_ok());
-    let narrowed = ok(windows_app_web_link(
-        &[FAMILY],
-        &WindowsAppWebLinkOptions {
-            paths: &["/orders/*"],
-            exclude_paths: &["/orders/secret"],
-            allow_subdomains: true,
-        },
-    ));
-    for part in [
-        "\"allowSubdomains\": true",
-        "\"/orders/*\"",
-        "\"/orders/secret\"",
-    ] {
-        assert!(narrowed.contains(part), "{narrowed}");
-    }
-}
-
-#[test]
-fn a_windows_app_web_link_for_another_package_is_invalid() {
-    let body = ok(windows_app_web_link(
-        &[FAMILY],
-        &WindowsAppWebLinkOptions::default(),
-    ));
-    assert_eq!(
-        code(validate_windows_app_web_link(
-            &body,
-            "SuperNSH.Other_8wekyb3d8bbwe"
-        )),
-        "ERR_DEEP_LINKS_ASSOCIATION_INVALID"
-    );
-    for cached in [
-        "",
-        "{}",
-        "[1]",
-        "[{\"paths\": []}]",
-        "[{\"packageFamilyName\": \"SuperNSH.Shop_8wekyb3d8bbwe\", \"paths\": [1]}]",
-    ] {
-        assert_eq!(
-            code(validate_windows_app_web_link(cached, FAMILY)),
-            "ERR_DEEP_LINKS_ASSOCIATION_INVALID",
-            "{cached}"
-        );
-    }
-    for name in [
-        "",
-        "Shop",
-        "Shop_tooshort",
-        "a_8wekyb3d8bbwe",
-        "Shop_8wekyb3d8bbwi",
-    ] {
-        assert_eq!(
-            code(windows_app_web_link(
-                &[name],
-                &WindowsAppWebLinkOptions::default()
-            )),
-            "ERR_DEEP_LINKS_INVALID_ARGUMENT",
-            "{name:?}"
-        );
-    }
-    let bad_path = WindowsAppWebLinkOptions {
-        paths: &["orders"],
-        ..WindowsAppWebLinkOptions::default()
-    };
-    assert_eq!(
-        code(windows_app_web_link(&[FAMILY], &bad_path)),
-        "ERR_DEEP_LINKS_INVALID_ARGUMENT"
-    );
-}
-
-#[test]
-fn the_windows_manifest_extension_names_each_host() {
-    assert_eq!(
-        ok(windows_app_uri_handler_extension(&[
-            "Example.com",
-            "*.Example.org"
-        ])),
-        r#"<uap3:Extension Category="windows.appUriHandler">
-  <uap3:AppUriHandler>
-    <uap3:Host Name="example.com" />
-    <uap3:Host Name="*.example.org" />
-  </uap3:AppUriHandler>
-</uap3:Extension>"#
-    );
-    for hosts in [
-        &[][..],
-        &["exa\"mple.com"][..],
-        &["https://example.com"][..],
-    ] {
-        assert_eq!(
-            code(windows_app_uri_handler_extension(hosts)),
-            "ERR_DEEP_LINKS_INVALID_ARGUMENT",
-            "{hosts:?}"
-        );
-    }
 }

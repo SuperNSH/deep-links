@@ -5,7 +5,12 @@
     target_os = "windows"
 ))]
 mod core_links;
-#[cfg(any(target_vendor = "apple", target_os = "android", target_os = "linux"))]
+#[cfg(any(
+    target_vendor = "apple",
+    target_os = "android",
+    target_os = "linux",
+    target_os = "windows"
+))]
 mod queue;
 pub mod unsupported;
 #[cfg(any(
@@ -19,8 +24,6 @@ pub mod unsupported;
 mod waits;
 #[cfg(target_arch = "wasm32")]
 mod web;
-#[cfg(target_os = "windows")]
-mod windows;
 
 use std::sync::Arc;
 
@@ -33,10 +36,8 @@ pub(crate) fn default_backend() -> Arc<dyn Backend> {
     return Arc::new(queue::CoreBackend::new(Some(crate::LinkKind::Universal)));
     #[cfg(target_os = "android")]
     return Arc::new(queue::CoreBackend::new(Some(crate::LinkKind::App)));
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     return Arc::new(queue::CoreBackend::new(None));
-    #[cfg(target_os = "windows")]
-    return Arc::new(windows::NativeBackend::new());
     #[cfg(target_arch = "wasm32")]
     return Arc::new(web::NativeBackend::default());
     #[cfg(not(any(

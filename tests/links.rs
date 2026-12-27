@@ -596,10 +596,3 @@ async fn a_second_instance_on_one_backend_is_busy_and_the_first_keeps_its_wait()
     assert_eq!(code(other), "ERR_DEEP_LINKS_BUSY");
     assert_eq!(ok(answer).route.screen, "Chat");
 }
-
-#[tokio::test(start_paused = true)]
-async fn a_windows_web_link_has_its_own_kind() {
-    let (fake, links) = verified(LinkKind::AppUri);
-    let link = ok(delivered(&fake, &links, "https://example.com/chat/jane").await);
-    assert_eq!(link.kind.as_str(), "app-uri");
-}

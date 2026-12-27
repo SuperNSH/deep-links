@@ -1,4 +1,4 @@
-#[cfg(any(test, target_arch = "wasm32", target_os = "windows"))]
+#[cfg(any(test, target_arch = "wasm32"))]
 use url::Url;
 
 use crate::{
@@ -31,16 +31,6 @@ pub(crate) fn embedded_link(page: String) -> String {
     link.unwrap_or(page)
 }
 
-#[cfg(any(test, target_os = "windows"))]
-pub(crate) fn web_links(args: &[String]) -> impl Iterator<Item = String> {
-    args.iter()
-        .filter(|arg| {
-            arg.len() <= crate::MAX_URL_LEN
-                && Url::parse(arg).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
-        })
-        .cloned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,22 +48,6 @@ mod tests {
         ] {
             assert_eq!(embedded_link(page.to_owned()), page);
         }
-    }
-
-    #[test]
-    fn only_web_links_are_taken_from_a_command_line() {
-        let args = [
-            "--flag",
-            "C:\\file.txt",
-            "myapp://open",
-            "https://example.com/orders/7",
-            "HTTP://example.com/a",
-        ]
-        .map(str::to_owned);
-        assert_eq!(
-            web_links(&args).collect::<Vec<_>>(),
-            ["https://example.com/orders/7", "HTTP://example.com/a"]
-        );
     }
 
     #[test]

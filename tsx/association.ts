@@ -3,7 +3,6 @@ import { DeepLinksError, deepLinksError } from "./errors";
 const HANDLE_ALL_URLS = "delegate_permission/common.handle_all_urls";
 const ASSETLINKS_PATH = ".well-known/assetlinks.json";
 const APPLE_PATH = ".well-known/apple-app-site-association";
-const WINDOWS_PATH = ".well-known/windows-app-web-link";
 
 export interface AssociationFile {
   url: string;
@@ -200,77 +199,4 @@ export function validateAppleAppSiteAssociation(text: string, appId: string): vo
     }
   }
   if (!namesIt) throw invalid(`no detail lists \`${appId}\`: the file is for another team or bundle`);
-}
-
-export interface WindowsAppWebLinkOptions {
-  paths?: string[];
-  excludePaths?: string[];
-  allowSubdomains?: boolean;
-}
-
-function packageFamilyNameIsValid(name: string): boolean {
-  return /^[A-Za-z0-9.-]{3,50}_[0-9a-hj-km-np-tv-z]{13}$/.test(name);
-}
-
-function windowsPathIsValid(path: string): boolean {
-  return (path === "*" || path.startsWith("/")) && !/\s/u.test(path);
-}
-
-export function windowsAppWebLink(packageFamilyNames: string[], options: WindowsAppWebLinkOptions = {}): string {
-  if (packageFamilyNames.length === 0) throw bad("at least one package family name is needed: Name_publisherid");
-  for (const name of packageFamilyNames) {
-    if (!packageFamilyNameIsValid(name)) {
-      throw bad(`\`${name}\` is not a package family name: a package name, \`_\`, the 13-character publisher ID`);
-    }
-  }
-  const paths = options.paths === undefined || options.paths.length === 0 ? ["*"] : options.paths;
-  const excludePaths = options.excludePaths ?? [];
-  for (const path of [...paths, ...excludePaths]) {
-    if (!windowsPathIsValid(path)) throw bad(`\`${path}\` is not a path: \`*\`, or \`/\` and no whitespace`);
-  }
-  return pretty(
-    packageFamilyNames.map((packageFamilyName) => ({
-      ...(options.allowSubdomains === true ? { allowSubdomains: true } : {}),
-      ...(excludePaths.length === 0 ? {} : { excludePaths }),
-      packageFamilyName,
-      paths,
-    })),
-  );
-}
-
-export function windowsAppWebLinkFiles(
-  hosts: string[],
-  packageFamilyNames: string[],
-  options: WindowsAppWebLinkOptions = {},
-): AssociationFile[] {
-  return files(hosts, WINDOWS_PATH, windowsAppWebLink(packageFamilyNames, options));
-}
-
-export function validateWindowsAppWebLink(text: string, packageFamilyName: string): void {
-  if (!packageFamilyNameIsValid(packageFamilyName)) {
-    throw bad(`\`${packageFamilyName}\` is not a package family name`);
-  }
-  const file = parse(text);
-  if (!Array.isArray(file)) throw invalid('the file is a list: [{ "packageFamilyName": ..., "paths": [...] }]');
-  let namesIt = false;
-  for (const entry of file as unknown[]) {
-    if (!isObject(entry)) throw invalid("an entry is an object");
-    const named = entry.packageFamilyName;
-    if (typeof named !== "string") throw invalid('an entry has a "packageFamilyName" string');
-    for (const key of ["paths", "excludePaths"]) {
-      const paths = entry[key];
-      if (paths === undefined) continue;
-      if (!Array.isArray(paths) || !(paths as unknown[]).every((path) => typeof path === "string" && path !== "")) {
-        throw invalid(`"${key}" is an array of non-empty strings`);
-      }
-    }
-    if (named === packageFamilyName) namesIt = true;
-  }
-  if (!namesIt) throw invalid(`no entry lists \`${packageFamilyName}\`: the file is for another package`);
-}
-
-export function windowsAppUriHandlerExtension(hosts: string[]): string {
-  files(hosts.map((host) => host.replace(/^\*\./, "")), WINDOWS_PATH, "");
-  const lines = hosts.map((host) => `    <uap3:Host Name="${host.toLowerCase()}" />\n`).join("");
-  return `<uap3:Extension Category="windows.appUriHandler">\n  <uap3:AppUriHandler>\n${lines}  </uap3:AppUriHandler>\n</uap3:Extension>`;
 }

@@ -25,7 +25,6 @@ pub enum LinkKind {
     App,
     Custom,
     Web,
-    AppUri,
 }
 
 impl LinkKind {
@@ -35,7 +34,6 @@ impl LinkKind {
             LinkKind::App => "app",
             LinkKind::Custom => "custom",
             LinkKind::Web => "web",
-            LinkKind::AppUri => "app-uri",
         }
     }
 
@@ -45,7 +43,6 @@ impl LinkKind {
             "app" => Some(LinkKind::App),
             "custom" => Some(LinkKind::Custom),
             "web" => Some(LinkKind::Web),
-            "app-uri" => Some(LinkKind::AppUri),
             _ => None,
         }
     }
@@ -319,11 +316,11 @@ mod tests {
             LinkKind::App,
             LinkKind::Custom,
             LinkKind::Web,
-            LinkKind::AppUri,
         ] {
             assert_eq!(LinkKind::from_name(kind.as_str()), Some(kind));
         }
         assert_eq!(LinkKind::from_name("Universal"), None);
+        assert_eq!(LinkKind::from_name("app-uri"), None);
     }
 
     #[test]

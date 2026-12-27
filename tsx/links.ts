@@ -4,7 +4,7 @@ import { DeepLinksError, asDeepLinksError, deepLinksError } from "./errors";
 import type { RouteMatch, RouteTable } from "./routes";
 import { rustBackend } from "./rust";
 
-export type LinkKind = "universal" | "app" | "custom" | "web" | "app-uri";
+export type LinkKind = "universal" | "app" | "custom" | "web";
 
 const SETTLE_MS = 1000;
 

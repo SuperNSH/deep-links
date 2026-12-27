@@ -3,7 +3,7 @@ import type { DeepLinksBackend } from "./backend";
 import { asDeepLinksError } from "./errors";
 import type { LinkKind } from "./links";
 
-const KINDS: LinkKind[] = ["universal", "app", "custom", "web", "app-uri"];
+const KINDS: LinkKind[] = ["universal", "app", "custom", "web"];
 
 export function registerWebScheme(scheme: string): void {
   try {

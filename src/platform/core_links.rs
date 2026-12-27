@@ -1,8 +1,6 @@
-#[cfg(not(target_os = "windows"))]
-use std::future::poll_fn;
 use std::{
     cell::RefCell,
-    future::Future,
+    future::{Future, poll_fn},
     pin::Pin,
     rc::Rc,
     task::{Context, Poll, Waker},
@@ -18,8 +16,6 @@ pub(super) struct Core {
     launch: OnceCell<Option<String>>,
     parked: RefCell<Option<Answer<String>>>,
     pub(super) slot: Slot,
-    #[cfg(target_os = "windows")]
-    pub(super) later: super::windows::Later,
 }
 
 #[derive(Default, Clone)]
@@ -30,7 +26,7 @@ pub(super) fn core() -> Option<Rc<Core>> {
 }
 
 impl Core {
-    pub(super) fn opened(&self, cx: &mut Context<'_>) -> Poll<String> {
+    fn opened(&self, cx: &mut Context<'_>) -> Poll<String> {
         let parked = self.parked.borrow_mut().take();
         let mut answer = parked.unwrap_or_else(next_url_scheme_open);
         let poll = Pin::new(&mut answer).poll(cx);
@@ -57,7 +53,6 @@ impl Core {
             .clone()
     }
 
-    #[cfg(not(target_os = "windows"))]
     pub(super) async fn next(&self) -> String {
         self.launch().await;
         poll_fn(|cx| self.opened(cx)).await
