@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use nsh_deep_links::{
-    DeepLinks, DeepLinksError, ErrorKind, FakeBackend, Link, LinkKind, MAX_PENDING, MAX_URL_LEN,
-    RouteTable, platform::unsupported::UnsupportedBackend,
+    Backend, BackendFuture, DeepLinks, DeepLinksError, ErrorKind, FakeBackend, Link, LinkKind,
+    MAX_PENDING, MAX_URL_LEN, RouteTable, platform::unsupported::UnsupportedBackend,
 };
 use serde_json::json;
 
@@ -537,4 +537,69 @@ async fn every_call_resolves_exactly_once() {
         code(bounded(links.next()).await),
         "ERR_DEEP_LINKS_CANCELLED"
     );
+}
+
+#[derive(Default)]
+struct AnswersWhenCancelled {
+    waiting: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+}
+
+impl Backend for AnswersWhenCancelled {
+    fn initial_url(&self) -> BackendFuture<'_, Result<Option<String>, DeepLinksError>> {
+        Box::pin(std::future::ready(Ok(None)))
+    }
+
+    fn next_url(&self) -> BackendFuture<'_, Result<String, DeepLinksError>> {
+        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        if let Ok(mut waiting) = self.waiting.lock() {
+            *waiting = Some(cancel);
+        }
+        Box::pin(async {
+            match cancelled.await {
+                Ok(()) => Ok("myapp://chat/late".to_owned()),
+                Err(_) => Err(DeepLinksError::new(ErrorKind::Cancelled)),
+            }
+        })
+    }
+
+    fn cancel_wait(&self) {
+        if let Some(cancel) = self.waiting.lock().ok().and_then(|mut w| w.take()) {
+            let _ = cancel.send(());
+        }
+    }
+
+    fn web_link_kind(&self) -> Option<LinkKind> {
+        None
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_the_platform_took_as_the_deadline_passed_is_delivered() {
+    let links = DeepLinks::new(AnswersWhenCancelled::default(), routes());
+    let link = ok(bounded(links.next_within(Duration::from_secs(5))).await);
+    assert_eq!(link.url, "myapp://chat/late");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_instance_on_one_backend_is_busy_and_the_first_keeps_its_wait() {
+    let fake = FakeBackend::new();
+    let (first, second) = (links(&fake), links(&fake));
+    let (answer, other) = bounded(async {
+        tokio::join!(first.next(), async {
+            settle().await;
+            let other = bounded(second.next()).await;
+            ok(fake.deliver("myapp://chat/jane"));
+            other
+        })
+    })
+    .await;
+    assert_eq!(code(other), "ERR_DEEP_LINKS_BUSY");
+    assert_eq!(ok(answer).route.screen, "Chat");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_windows_web_link_has_its_own_kind() {
+    let (fake, links) = verified(LinkKind::AppUri);
+    let link = ok(delivered(&fake, &links, "https://example.com/chat/jane").await);
+    assert_eq!(link.kind.as_str(), "app-uri");
 }
