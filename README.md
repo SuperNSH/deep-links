@@ -100,7 +100,18 @@ const launch = await links.initial();
 const next = await links.next();
 ```
 
-The app still declares what the system needs: its schemes in `nsh.json` `schemes`, the `applinks:` associated domains in its entitlements, and an `android:autoVerify` intent filter. `nsh_deep_links::association` (TS: `assetlinksFiles`, `appleAppSiteAssociationFiles`) builds and checks the files the web server must serve, one per host.
+The app declares its links in `nsh.json`: custom schemes in `schemes`, and `https` links in `links`. NSH then adds the associated domains and the intent filter. An `https` link to a host that is not in `links` does not reach the app:
+
+```json
+{
+  "schemes": ["myapp"],
+  "links": [{ "host": "example.com", "paths": ["/orders/*"] }]
+}
+```
+
+On the web, `registerWebScheme` and `listenForAddressMoves` need the `web` feature of this library, and then the `wasm-bindgen` CLI to build: `"nsh-deep-links": { "version": "0.6", "features": ["web"] }`.
+
+`nsh_deep_links::association` (TS: `assetlinksFiles`, `appleAppSiteAssociationFiles`) builds and checks the files the web server must serve, one per host.
 
 `examples/demo` is a complete app over the memory backend. `examples/tsx-app` holds the TSX example and `nsh test` suite, and `examples/rust-app` holds the Rust example and headless test.
 

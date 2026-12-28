@@ -6,6 +6,8 @@ import { rustBackend } from "./rust";
 
 export type LinkKind = "universal" | "app" | "custom" | "web";
 
+const SETTLE_MS = 1000;
+
 export interface Link {
   url: string;
   kind: LinkKind;
@@ -19,13 +21,14 @@ interface Shared {
   stopped: boolean;
   initial: Promise<Link | null> | null;
   held: Link | null;
+  cancelled: (() => void) | null;
 }
 
 export class DeepLinks {
   private readonly shared: Shared;
 
   constructor(backend: DeepLinksBackend, routes: RouteTable) {
-    this.shared = { backend, routes, busy: false, stopped: false, initial: null, held: null };
+    this.shared = { backend, routes, busy: false, stopped: false, initial: null, held: null, cancelled: null };
   }
 
   static platform(routes: RouteTable): DeepLinks {
@@ -70,10 +73,12 @@ export class DeepLinks {
     return new Promise<Link>((resolve, reject) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
+      let timedOut = false;
       const settle = (answer: { ok: true; url: string } | { ok: false; error: DeepLinksError }) => {
         if (settled) return;
         settled = true;
         if (timer !== null) clearTimeout(timer);
+        shared.cancelled = null;
         shared.busy = false;
         if (!answer.ok) {
           reject(answer.error);
@@ -85,15 +90,24 @@ export class DeepLinks {
           reject(asDeepLinksError(error));
         }
       };
+      const timeout = () => settle({ ok: false, error: deepLinksError("ERR_DEEP_LINKS_TIMEOUT") });
+      shared.cancelled = () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(
+          () => settle({ ok: false, error: deepLinksError("ERR_DEEP_LINKS_CANCELLED") }),
+          SETTLE_MS,
+        );
+      };
       if (timeoutMs !== null) {
         timer = setTimeout(() => {
-          settle({ ok: false, error: deepLinksError("ERR_DEEP_LINKS_TIMEOUT") });
+          timedOut = true;
+          timer = setTimeout(timeout, SETTLE_MS);
           shared.backend.cancelWait();
         }, timeoutMs);
       }
       shared.backend.nextUrl().then(
         (url) => settle({ ok: true, url }),
-        (error: unknown) => settle({ ok: false, error: asDeepLinksError(error) }),
+        (error: unknown) => (timedOut ? timeout() : settle({ ok: false, error: asDeepLinksError(error) })),
       );
     });
   }
@@ -101,7 +115,10 @@ export class DeepLinks {
   async stop(): Promise<boolean> {
     const busy = this.shared.busy;
     this.shared.stopped = true;
-    if (busy) this.shared.backend.cancelWait();
+    if (busy) {
+      this.shared.cancelled?.();
+      this.shared.backend.cancelWait();
+    }
     return busy;
   }
 

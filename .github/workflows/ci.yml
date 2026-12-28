@@ -143,6 +143,12 @@ jobs:
           echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
       - run: cargo clippy -p nsh-deep-links --target ${{ matrix.target }} --all-features -- -D warnings
+      - name: A default web build needs no wasm-bindgen
+        if: matrix.target == 'wasm32-unknown-unknown'
+        run: |
+          cargo clippy -p nsh-deep-links --target wasm32-unknown-unknown -- -D warnings
+          tree="$(cargo tree -p nsh-deep-links -e normal --target wasm32-unknown-unknown)"
+          ! grep -E 'wasm-bindgen|js-sys' <<< "$tree"
 
   typescript:
     runs-on: ubuntu-latest
@@ -179,6 +185,177 @@ jobs:
         working-directory: examples/demo
         run: nsh check
 
+  android-e2e-package:
+    name: android e2e package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: x86_64-linux-android
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: e2e-android
+          cache-key-prefix: kache-e2e-android
+          max-size: 2GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - run: tools/e2e/package.sh android "$RUNNER_TEMP/e2e"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: e2e-apk
+          path: ${{ runner.temp }}/e2e/package/*.apk
+          if-no-files-found: error
+
+  android-e2e:
+    name: android emulator (API ${{ matrix.api }})
+    needs: android-e2e-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: e2e-apk
+          path: apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          script: bash tools/e2e/android.sh "$(ls apk/*.apk)"
+
+  packaged-e2e:
+    name: packaged app (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux }
+          - { os: windows-latest, target: windows }
+          - { os: macos-latest, target: macos }
+          - { os: macos-latest, target: ios-simulator }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target == 'ios-simulator' && 'aarch64-apple-ios-sim' || '' }}
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES xvfb mesa-vulkan-drivers
+      - name: Install NSH
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install NSH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: e2e-${{ matrix.target }}
+          cache-key-prefix: kache-e2e-${{ matrix.target }}
+          max-size: 2GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - run: tools/e2e/package.sh ${{ matrix.target }} "$RUNNER_TEMP/e2e"
+      - name: Open links in the packaged app
+        if: matrix.target == 'linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xzf "$RUNNER_TEMP"/e2e/package/*.tar.gz -C "$RUNNER_TEMP/app"
+          app="$(find "$RUNNER_TEMP/app" -type f -perm -u+x ! -name '*.so*' ! -name '*.sh' | head -n 1)"
+          dbus-run-session -- xvfb-run -a tools/e2e/desktop.sh linux "$app"
+      - name: Open links in the packaged app
+        if: matrix.target == 'windows'
+        run: |
+          app="$(find "$(cygpath -u "$RUNNER_TEMP")/e2e/package" -type f -name '*.exe' | head -n 1)"
+          MSYS_NO_PATHCONV=1 tools/e2e/desktop.sh windows "$app"
+      - name: Open links in the packaged app
+        if: matrix.target == 'macos'
+        run: tools/e2e/desktop.sh macos "$(ls -d "$RUNNER_TEMP"/e2e/package/*.app)"
+      - name: Open links in the packaged app
+        if: matrix.target == 'ios-simulator'
+        run: |
+          udid="$(python3 tools/ci/create-simulator.py)"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          tools/e2e/ios.sh "$udid" "$(ls -d "$RUNNER_TEMP"/e2e/package/*.app)"
+
+  web-e2e:
+    name: packaged app (web, headless Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      # why: NSH ignores Cargo.lock when it builds the web runtime, and refuses a wasm-bindgen CLI of another version.
+      - name: Find the wasm-bindgen version the web runtime uses
+        id: wasm-bindgen
+        run: |
+          cargo update --quiet
+          version="$(cargo metadata --format-version 1 --all-features | jq -er '[.packages[] | select(.name == "wasm-bindgen") | .version] | first')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install the wasm-bindgen CLI that NSH's web runtime needs
+        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2
+        with:
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
+      - name: Install Linux packages
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: e2e-web
+          cache-key-prefix: kache-e2e-web
+          max-size: 2GiB
+          save-cache: ${{ github.ref == 'refs/heads/master' }}
+          pr-comment: false
+      - run: tools/e2e/package.sh web "$RUNNER_TEMP/e2e"
+      - name: Open addresses in the packaged app
+        run: |
+          site="$(dirname "$(find "$RUNNER_TEMP/e2e/package" -name index.html | head -n 1)")"
+          python3 -I -m http.server 8765 --bind 127.0.0.1 --directory "$site" > /dev/null 2>&1 &
+          node --experimental-websocket tools/e2e/web.mjs
+
   demo:
     name: demo (${{ matrix.name }})
     if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || inputs.demo
@@ -201,11 +378,19 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target == 'android' && 'aarch64-linux-android' || matrix.target == 'web' && 'wasm32-unknown-unknown' || matrix.target == 'ios-simulator' && 'aarch64-apple-ios-sim' || '' }}
+      # why: NSH ignores Cargo.lock when it builds the web runtime, and refuses a wasm-bindgen CLI of another version.
+      - name: Find the wasm-bindgen version the web runtime uses
+        id: wasm-bindgen
+        if: matrix.target == 'web'
+        run: |
+          cargo update --quiet
+          version="$(cargo metadata --format-version 1 --all-features | jq -er '[.packages[] | select(.name == "wasm-bindgen") | .version] | first')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Install the wasm-bindgen CLI that NSH's web runtime needs
         if: matrix.target == 'web'
         uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2
         with:
-          tool: wasm-bindgen@0.2.129
+          tool: wasm-bindgen@${{ steps.wasm-bindgen.outputs.version }}
       - name: Install Linux packages
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES
@@ -221,6 +406,19 @@ jobs:
         run: |
           irm https://nsh.dev/install.ps1 | iex
           "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      # why: NSH's iOS package builds NSH's own crates from source.
+      - name: Build NSH's crates from the NSH source for the iOS package
+        if: matrix.target == 'ios-simulator'
+        shell: bash
+        run: |
+          git clone --quiet --depth 1 --branch "$NSH_VERSION" https://github.com/longbridge/nsh "$RUNNER_TEMP/nsh-src"
+          mkdir -p examples/demo/.cargo
+          {
+            echo "[patch.crates-io]"
+            for crate in "$RUNNER_TEMP"/nsh-src/crates/nsh-*; do
+              echo "$(basename "$crate") = { path = \"$crate\" }"
+            done
+          } > examples/demo/.cargo/config.toml
       # why: kache saves even when a job fails, and GitHub never replaces a saved cache, so it starts after installs.
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:

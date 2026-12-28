@@ -11,12 +11,15 @@ keywords = ["nshm", "nsh", "deep-links", "universal-links", "app-links"]
 include = ["/Cargo.toml", "/LICENSE", "/README.md", "/nsh.json", "/src/**", "/tsx/**"]
 
 [workspace]
-exclude = ["examples"]
+exclude = ["examples", "tools"]
 resolver = "3"
 
 [lib]
 name = "nsh_deep_links"
 path = "src/lib.rs"
+
+[features]
+web = ["dep:js-sys", "dep:wasm-bindgen"]
 
 [dependencies]
 nsh-core = "0.11.1"
@@ -25,22 +28,9 @@ serde_json = "1"
 url = "2.5"
 regex = { version = "1.11", default-features = false, features = ["std", "unicode-perl"] }
 
-[target.'cfg(target_vendor = "apple")'.dependencies]
-objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", default-features = false, features = [
-  "std",
-  "NSEnumerator",
-  "NSObject",
-  "NSSet",
-  "NSString",
-  "NSURL",
-  "NSUserActivity",
-] }
-dispatch2 = "0.3.1"
-
-[target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22.4"
-ndk-context = "0.1.1"
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
 
 [dev-dependencies]
 nsh-engine = { version = "0.11.1", default-features = false }

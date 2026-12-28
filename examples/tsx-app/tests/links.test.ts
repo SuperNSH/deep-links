@@ -266,3 +266,28 @@ test("every_call_resolves_exactly_once", async () => {
   expect(await links.stop()).toBe(false);
   expect(await code(links.next())).toBe("ERR_DEEP_LINKS_CANCELLED");
 });
+
+test("a_link_the_platform_took_as_the_deadline_passed_is_delivered", async () => {
+  let answer: (url: string) => void = () => {};
+  const links = new DeepLinks(
+    {
+      initialUrl: () => Promise.resolve(null),
+      nextUrl: () =>
+        new Promise<string>((resolve) => {
+          answer = resolve;
+        }),
+      cancelWait: () => answer("myapp://chat/late"),
+      webLinkKind: () => null,
+    },
+    routes(),
+  );
+  expect((await links.nextWithin(5)).url).toBe("myapp://chat/late");
+});
+
+test("a_second_instance_on_one_backend_is_busy_and_the_first_keeps_its_wait", async () => {
+  const { backend, links } = setup();
+  const first = links.next();
+  expect(await code(new DeepLinks(backend, routes()).next())).toBe("ERR_DEEP_LINKS_BUSY");
+  backend.deliver("myapp://chat/jane");
+  expect((await first).route.screen).toBe("Chat");
+});

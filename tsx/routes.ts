@@ -250,6 +250,16 @@ function walk(parts: Part[], segments: string[], params: Map<string, string>): b
   return false;
 }
 
+function formDecode(text: string): string {
+  const spaced = text.replaceAll("+", " ");
+  return decode(spaced) ?? spaced;
+}
+
+function withoutDefaultPort(scheme: string, authority: string): string {
+  const port = scheme === "https" ? ":443" : scheme === "http" ? ":80" : null;
+  return port !== null && authority.endsWith(port) ? authority.slice(0, -port.length) : authority;
+}
+
 function parseQuery(query: string): [string, string][] {
   const pairs: [string, string][] = [];
   for (const pair of query.split("&")) {
@@ -257,8 +267,8 @@ function parseQuery(query: string): [string, string][] {
     const at = pair.indexOf("=");
     const rawKey = at === -1 ? pair : pair.slice(0, at);
     const rawValue = at === -1 ? "" : pair.slice(at + 1);
-    const key = decode(rawKey) ?? rawKey;
-    const value = decode(rawValue) ?? rawValue;
+    const key = formDecode(rawKey);
+    const value = formDecode(rawValue);
     const existing = pairs.findIndex(([k]) => k === key);
     if (existing !== -1) pairs.splice(existing, 1);
     pairs.push([key, value]);
@@ -291,7 +301,7 @@ function splitPrefix(prefix: string): Prefix {
   if (isWeb(scheme) && host === "") throw invalid(`\`${prefix}\`: an http(s) prefix names its host`);
   const labels: Label[] = [];
   if (host !== "") {
-    for (const label of host.split(".")) {
+    for (const label of withoutDefaultPort(scheme, host).split(".")) {
       if (label === "*") labels.push({ any: true });
       else if (label === "") throw invalid(`\`${prefix}\`: a host label is not empty`);
       else labels.push({ any: false, text: label });
@@ -340,7 +350,8 @@ function stripPrefix(prefix: Prefix, head: string): number {
   if (prefix.labels.length > 0) {
     const rest = head.slice(at);
     const end = rest.indexOf("/") === -1 ? rest.length : rest.indexOf("/");
-    if (matchLabels(prefix.labels, rest.slice(0, end)) !== end) return -1;
+    const host = withoutDefaultPort(prefix.scheme, rest.slice(0, end));
+    if (matchLabels(prefix.labels, host) !== host.length) return -1;
     at += end;
   }
   if (prefix.path !== "") {
@@ -547,6 +558,9 @@ export class RouteTable {
       if (raw === "") continue;
       const decoded = decode(raw);
       if (decoded === null) throw noRoute("a path segment has a percent-escape that does not decode");
+      if (decoded === "." || decoded === "..") {
+        throw deepLinksError("ERR_DEEP_LINKS_INVALID_URL", "a link's path has no `.` or `..` segments");
+      }
       segments.push(decoded);
     }
     for (const route of this.routes) {

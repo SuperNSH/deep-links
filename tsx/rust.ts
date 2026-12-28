@@ -5,6 +5,22 @@ import type { LinkKind } from "./links";
 
 const KINDS: LinkKind[] = ["universal", "app", "custom", "web"];
 
+export function registerWebScheme(scheme: string): void {
+  try {
+    NativeDeepLinks.registerWebScheme(scheme);
+  } catch (error) {
+    throw asDeepLinksError(error);
+  }
+}
+
+export function listenForAddressMoves(): void {
+  try {
+    NativeDeepLinks.listenForAddressMoves();
+  } catch (error) {
+    throw asDeepLinksError(error);
+  }
+}
+
 export function rustBackend(): DeepLinksBackend {
   return new RustBackend();
 }
@@ -22,7 +38,7 @@ class RustBackend implements DeepLinksBackend {
 
   async nextUrl(): Promise<string> {
     try {
-      return await this.native.nextUrl();
+      return await this.native.nextUrl(this.native.waitTicket());
     } catch (error) {
       throw asDeepLinksError(error);
     }

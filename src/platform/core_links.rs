@@ -1,105 +1,66 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    future::{Future, poll_fn},
+    pin::Pin,
+    rc::Rc,
+    task::{Context, Poll, Waker},
+};
 
-use nsh_core::element::{app_url, try_global};
+use nsh_core::element::{Answer, app_url, next_url_scheme_open, try_global};
+use tokio::sync::OnceCell;
+
+use super::waits::Slot;
 
 #[derive(Default)]
-struct State {
-    launch: Option<Option<String>>,
-    #[cfg(not(target_arch = "wasm32"))]
-    parked: Option<nsh_core::element::Answer<String>>,
-    #[cfg(not(target_arch = "wasm32"))]
-    skip: Option<String>,
+pub(super) struct Core {
+    launch: OnceCell<Option<String>>,
+    parked: RefCell<Option<Answer<String>>>,
+    pub(super) slot: Slot,
 }
 
 #[derive(Default, Clone)]
-struct Slot(Rc<RefCell<State>>);
+struct Global(Rc<Core>);
 
-fn state() -> Option<Rc<RefCell<State>>> {
-    try_global::<Slot>().map(|global| global.with_untracked(|slot| Rc::clone(&slot.0)))
+pub(super) fn core() -> Option<Rc<Core>> {
+    try_global::<Global>().map(|global| global.with_untracked(|global| Rc::clone(&global.0)))
 }
 
-pub(super) async fn launch_url() -> Option<String> {
-    let state = state()?;
-    if let Some(read) = state.borrow().launch.clone() {
-        return read;
-    }
-    let url = app_url().await;
-    let mut state = state.borrow_mut();
-    if let Some(read) = state.launch.clone() {
-        return read;
-    }
-    state.launch = Some(url.clone());
-    #[cfg(not(target_arch = "wasm32"))]
-    state.skip.clone_from(&url);
-    url
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) use runtime::next_with;
-
-#[cfg(not(target_arch = "wasm32"))]
-mod runtime {
-    use std::{
-        cell::RefCell,
-        future::Future,
-        pin::Pin,
-        rc::Rc,
-        task::{Context, Poll},
-    };
-
-    use nsh_core::element::next_url_scheme_open;
-
-    use super::{State, launch_url, state};
-    use crate::{
-        backend::BackendFuture,
-        error::{DeepLinksError, ErrorKind},
-        inbox::Inbox,
-    };
-
-    struct CoreNext(Rc<RefCell<State>>);
-
-    impl Future for CoreNext {
-        type Output = String;
-
-        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<String> {
-            loop {
-                let parked = self.0.borrow_mut().parked.take();
-                let mut answer = parked.unwrap_or_else(next_url_scheme_open);
-                match Pin::new(&mut answer).poll(cx) {
-                    Poll::Pending => {
-                        self.0.borrow_mut().parked = Some(answer);
-                        return Poll::Pending;
-                    }
-                    Poll::Ready(url) => {
-                        let mut state = self.0.borrow_mut();
-                        if state.skip.take_if(|launch| *launch == url).is_none() {
-                            return Poll::Ready(url);
-                        }
-                    }
-                }
-            }
+impl Core {
+    fn opened(&self, cx: &mut Context<'_>) -> Poll<String> {
+        let parked = self.parked.borrow_mut().take();
+        let mut answer = parked.unwrap_or_else(next_url_scheme_open);
+        let poll = Pin::new(&mut answer).poll(cx);
+        if poll.is_pending() {
+            *self.parked.borrow_mut() = Some(answer);
         }
+        poll
     }
 
-    pub(crate) fn next_with(
-        verified: &'static Inbox,
-        has_verified: bool,
-    ) -> BackendFuture<'static, Result<String, DeepLinksError>> {
-        let from_inbox = verified.next_url();
-        Box::pin(async move {
-            let Some(core) = state() else {
-                if has_verified {
-                    return from_inbox.await;
+    pub(super) async fn launch(&self) -> Option<String> {
+        self.launch
+            .get_or_init(|| async {
+                handed_over().await;
+                let parked = self.parked.borrow_mut().take();
+                *self.parked.borrow_mut() = Some(parked.unwrap_or_else(next_url_scheme_open));
+                // why: NSH runs actions in order, so a link it already holds answers before this
+                let address = app_url().await;
+                match self.opened(&mut Context::from_waker(Waker::noop())) {
+                    Poll::Ready(oldest) => Some(oldest),
+                    Poll::Pending => address,
                 }
-                return Err(DeepLinksError::new(ErrorKind::Backend).with_detail(
-                    "custom-scheme links come through an NSH engine, and none runs here",
-                ));
-            };
-            launch_url().await;
-            tokio::select! {
-                url = CoreNext(core) => Ok(url),
-                answer = from_inbox => answer,
-            }
-        })
+            })
+            .await
+            .clone()
     }
+
+    pub(super) async fn next(&self) -> String {
+        self.launch().await;
+        poll_fn(|cx| self.opened(cx)).await
+    }
+}
+
+// why: iOS, macOS and Android hand over the launch link on the main thread while the engine runs
+async fn handed_over() {
+    #[cfg(any(target_vendor = "apple", target_os = "android"))]
+    let _ = nsh_core::element::run_on_main_thread(|| ()).await;
 }

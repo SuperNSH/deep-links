@@ -1,0 +1,13 @@
+{
+  "name": "Deep links e2e",
+  "id": "dev.supernsh.deeplinks.e2e",
+  "version": "0.1.0",
+  "build": 1,
+  "entry": "App.tsx",
+  "schemes": ["nshlinks"],
+  "links": [{ "host": "example.com" }],
+  "capabilities": {},
+  "dependencies": {
+    "nsh-deep-links": { "path": "../..", "features": ["web"] }
+  }
+}

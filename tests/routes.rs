@@ -177,3 +177,62 @@ fn a_reserved_scheme_in_a_claim_is_rejected_as_disallowed() {
     let fine = table(&json!({ "prefixes": ["MyApp://", "https://example.com", "myapp://deep"] }));
     assert_eq!(fine.claimed_schemes(), vec!["myapp".to_owned()]);
 }
+
+#[test]
+fn a_plus_in_a_query_is_a_space() {
+    let routes = table(&json!({ "prefixes": ["myapp://"], "screens": { "Search": "search" } }));
+    let found = matched(&routes, "myapp://search?q=red+shoes%2Bsocks&a+b=1");
+    assert_eq!(found.params.get("q"), Some(&json!("red shoes+socks")));
+    assert_eq!(found.params.get("a b"), Some(&json!("1")));
+}
+
+#[test]
+fn a_regex_class_means_what_it_means_in_javascript() {
+    let routes = table(&json!({
+        "prefixes": ["myapp://"],
+        "screens": { "Numbered": "files/:id(\\d+)", "Name": "files/:name" }
+    }));
+    assert_eq!(matched(&routes, "myapp://files/42").screen, "Numbered");
+    assert_eq!(
+        matched(&routes, "myapp://files/%D9%A4%D9%A2").screen,
+        "Name"
+    );
+}
+
+#[test]
+fn a_default_port_is_the_host_without_one() {
+    let routes = table(&json!({
+        "prefixes": ["https://example.com", "https://other.example:443"],
+        "screens": { "Order": "orders/:id" }
+    }));
+    for url in [
+        "https://example.com:443/orders/7",
+        "https://other.example/orders/7",
+    ] {
+        assert_eq!(matched(&routes, url).screen, "Order", "{url}");
+    }
+    assert_eq!(
+        code(routes.match_url("https://example.com:8443/orders/7")),
+        "ERR_DEEP_LINKS_NO_ROUTE"
+    );
+}
+
+#[test]
+fn a_dot_segment_in_a_link_is_refused() {
+    let routes = table(&json!({
+        "prefixes": ["myapp://"],
+        "screens": { "File": "files/:name", "Anything": "*" }
+    }));
+    for url in [
+        "myapp://files/..",
+        "myapp://files/%2E%2E",
+        "myapp://./files",
+    ] {
+        assert_eq!(
+            code(routes.match_url(url)),
+            "ERR_DEEP_LINKS_INVALID_URL",
+            "{url}"
+        );
+    }
+    assert_eq!(matched(&routes, "myapp://files/...").screen, "File");
+}
