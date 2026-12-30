@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2026-12-30
+
+- Require NSH 0.12.0.
+
 ## [0.6.0] - 2026-12-28
 
 - **Breaking:** on Android, iOS and macOS, links come through NSH only. List the app's `https` hosts in `nsh.json` `"links"`. A Universal Link is no longer delivered twice.
