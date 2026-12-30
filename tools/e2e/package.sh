@@ -7,7 +7,7 @@ out=$2
 mkdir -p "$out"
 if [ "$target" = ios-simulator ]; then
   # why: NSH's iOS package builds NSH's own crates from source.
-  git clone --quiet --depth 1 --branch "${NSH_VERSION:-v0.11.1}" https://github.com/longbridge/nsh "$out/nsh-src"
+  git clone --quiet --depth 1 --branch "${NSH_VERSION:-v0.12.0}" https://github.com/longbridge/nsh "$out/nsh-src"
   mkdir -p tools/e2e-app/.cargo
   {
     echo "[patch.crates-io]"
